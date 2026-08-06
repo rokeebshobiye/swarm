@@ -139,6 +139,26 @@ terraform apply
 
 Filled `terraform.tfvars` files are ignored by git because they may contain credentials.
 
+## CI/CD
+
+GitHub Actions workflows live in:
+
+```text
+.github/workflows
+```
+
+`ci.yml` runs on pull requests and pushes to `main`:
+
+```text
+gofmt check
+go test ./...
+Docker builds for API, worker, and Orion
+Kubernetes manifest render with kubectl kustomize
+Terraform fmt/init/validate for the local Kubernetes stack
+```
+
+`release.yml` publishes API and worker images to GitHub Container Registry on version tags or manual dispatch. Manual dispatch can also deploy to Kubernetes when `deploy=true` and `KUBE_CONFIG` is configured as a repository secret.
+
 ## LLM routing
 
 The LLM gateway is provider-neutral. Agents request capabilities such as:

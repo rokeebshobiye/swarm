@@ -1,0 +1,83 @@
+name: Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      image_tag:
+        description: Container image tag to build and deploy.
+        required: true
+        default: latest
+      deploy:
+        description: Apply Kubernetes manifests after publishing images.
+        type: boolean
+        required: true
+        default: false
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency:
+  group: release-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  REGISTRY: ghcr.io
+  IMAGE_TAG: ${{ github.event.inputs.image_tag || github.ref_name }}
+
+jobs:
+  publish:
+    name: Build and publish images
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Prepare image names
+        run: echo "IMAGE_REPOSITORY=${GITHUB_REPOSITORY,,}" >> "$GITHUB_ENV"
+
+      - name: Log in to GHCR
+        run: echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+
+      - name: Build API image
+        run: docker build -f infrastructure/docker/Dockerfile.api -t "$REGISTRY/$IMAGE_REPOSITORY/api:$IMAGE_TAG" .
+
+      - name: Build worker image
+        run: docker build -f infrastructure/docker/Dockerfile.worker -t "$REGISTRY/$IMAGE_REPOSITORY/worker:$IMAGE_TAG" .
+
+      - name: Push API image
+        run: docker push "$REGISTRY/$IMAGE_REPOSITORY/api:$IMAGE_TAG"
+
+      - name: Push worker image
+        run: docker push "$REGISTRY/$IMAGE_REPOSITORY/worker:$IMAGE_TAG"
+
+  deploy:
+    name: Deploy to Kubernetes
+    runs-on: ubuntu-latest
+    needs:
+      - publish
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.deploy }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Prepare image names
+        run: echo "IMAGE_REPOSITORY=${GITHUB_REPOSITORY,,}" >> "$GITHUB_ENV"
+
+      - name: Configure kubeconfig
+        run: |
+          mkdir -p "$HOME/.kube"
+          echo "${{ secrets.KUBE_CONFIG }}" > "$HOME/.kube/config"
+          chmod 600 "$HOME/.kube/config"
+
+      - name: Render manifests
+        run: |
+          kubectl kustomize infrastructure/kubernetes/base >/tmp/agent-platform-k8s.yaml
+          sed -i "s|image: agent-platform-api:latest|image: $REGISTRY/$IMAGE_REPOSITORY/api:$IMAGE_TAG|" /tmp/agent-platform-k8s.yaml
+          sed -i "s|image: agent-platform-worker:latest|image: $REGISTRY/$IMAGE_REPOSITORY/worker:$IMAGE_TAG|" /tmp/agent-platform-k8s.yaml
+
+      - name: Apply manifests
+        run: kubectl apply -f /tmp/agent-platform-k8s.yaml
