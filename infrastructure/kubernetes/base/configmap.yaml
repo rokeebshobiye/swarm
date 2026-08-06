@@ -12,6 +12,7 @@ data:
   LLM_PROVIDER: "fake"
   GITHUB_CLIENT: "fake"
   WORKSPACE_ROOT: "/workspaces"
+  DASHBOARD_ROOT: "/app/apps/dashboard"
   GITHUB_API_BASE_URL: "https://api.github.com"
   OPENAI_BASE_URL: "https://api.openai.com/v1"
   ANTHROPIC_BASE_URL: "https://api.anthropic.com/v1"

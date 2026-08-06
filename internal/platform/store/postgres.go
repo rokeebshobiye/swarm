@@ -45,27 +45,38 @@ func (s *PostgresStore) CreateWorkflow(ctx context.Context, workflow domain.Work
 }
 
 func (s *PostgresStore) GetWorkflow(ctx context.Context, id string) (domain.Workflow, error) {
-	var workflow domain.Workflow
-	var sourceEvent []byte
-	var repositoryID *string
-	err := s.pool.QueryRow(ctx, `
+	row := s.pool.QueryRow(ctx, `
 		SELECT id, project_id, repository_id, type, status, current_state, source_event, created_at, updated_at
 		FROM workflows
 		WHERE id = $1
-	`, id).Scan(&workflow.ID, &workflow.ProjectID, &repositoryID, &workflow.Type, &workflow.Status, &workflow.CurrentState, &sourceEvent, &workflow.CreatedAt, &workflow.UpdatedAt)
+	`, id)
+	return scanWorkflow(row)
+}
+
+func (s *PostgresStore) ListWorkflows(ctx context.Context, limit int) ([]domain.Workflow, error) {
+	if limit <= 0 {
+		limit = 25
+	}
+	rows, err := s.pool.Query(ctx, `
+		SELECT id, project_id, repository_id, type, status, current_state, source_event, created_at, updated_at
+		FROM workflows
+		ORDER BY updated_at DESC
+		LIMIT $1
+	`, limit)
 	if err != nil {
-		if err == pgx.ErrNoRows {
-			return domain.Workflow{}, ErrNotFound
+		return nil, err
+	}
+	defer rows.Close()
+
+	workflows := make([]domain.Workflow, 0)
+	for rows.Next() {
+		workflow, err := scanWorkflow(rows)
+		if err != nil {
+			return nil, err
 		}
-		return domain.Workflow{}, err
+		workflows = append(workflows, workflow)
 	}
-	if repositoryID != nil {
-		workflow.RepositoryID = *repositoryID
-	}
-	if err := json.Unmarshal(sourceEvent, &workflow.SourceEvent); err != nil {
-		return domain.Workflow{}, err
-	}
-	return workflow, nil
+	return workflows, rows.Err()
 }
 
 func (s *PostgresStore) UpdateWorkflow(ctx context.Context, workflow domain.Workflow) (domain.Workflow, error) {
@@ -215,6 +226,26 @@ func (s *PostgresStore) UpdateTask(ctx context.Context, task domain.Task) (domai
 
 type taskScanner interface {
 	Scan(dest ...any) error
+}
+
+func scanWorkflow(row taskScanner) (domain.Workflow, error) {
+	var workflow domain.Workflow
+	var sourceEvent []byte
+	var repositoryID *string
+	err := row.Scan(&workflow.ID, &workflow.ProjectID, &repositoryID, &workflow.Type, &workflow.Status, &workflow.CurrentState, &sourceEvent, &workflow.CreatedAt, &workflow.UpdatedAt)
+	if err != nil {
+		if err == pgx.ErrNoRows {
+			return domain.Workflow{}, ErrNotFound
+		}
+		return domain.Workflow{}, err
+	}
+	if repositoryID != nil {
+		workflow.RepositoryID = *repositoryID
+	}
+	if err := json.Unmarshal(sourceEvent, &workflow.SourceEvent); err != nil {
+		return domain.Workflow{}, err
+	}
+	return workflow, nil
 }
 
 func scanTask(row taskScanner) (domain.Task, error) {

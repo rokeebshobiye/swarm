@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"errors"
+	"sort"
 	"sync"
 	"time"
 
@@ -48,6 +49,22 @@ func (s *MemoryStore) GetWorkflow(_ context.Context, id string) (domain.Workflow
 		return domain.Workflow{}, ErrNotFound
 	}
 	return workflow, nil
+}
+
+func (s *MemoryStore) ListWorkflows(_ context.Context, limit int) ([]domain.Workflow, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	workflows := make([]domain.Workflow, 0, len(s.workflows))
+	for _, workflow := range s.workflows {
+		workflows = append(workflows, workflow)
+	}
+	sort.Slice(workflows, func(i, j int) bool {
+		return workflows[i].UpdatedAt.After(workflows[j].UpdatedAt)
+	})
+	if limit > 0 && len(workflows) > limit {
+		workflows = workflows[:limit]
+	}
+	return workflows, nil
 }
 
 func (s *MemoryStore) UpdateWorkflow(_ context.Context, workflow domain.Workflow) (domain.Workflow, error) {

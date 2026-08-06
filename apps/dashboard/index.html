@@ -1,0 +1,203 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Agent Platform · Command Center</title>
+  <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.x.x/dist/cdn.min.js"></script>
+  <link rel="stylesheet" href="/dashboard/styles.css">
+</head>
+<body x-data="commandCenter()" x-init="init()">
+  <div class="shell">
+    <aside class="sidebar">
+      <div class="brand">
+        <div class="brand-mark">AP</div>
+        <div>
+          <div class="eyebrow">Agent Platform</div>
+          <strong>Command Center</strong>
+        </div>
+      </div>
+
+      <nav class="nav">
+        <a class="active">Operations</a>
+        <a>Agents</a>
+        <a>Memory</a>
+        <a>Audit</a>
+      </nav>
+
+      <div class="agent-stack">
+        <div class="section-title">AI Engineering Team</div>
+        <template x-for="agent in agents" :key="agent.id">
+          <div class="agent-card">
+            <span class="agent-glyph" :style="'--accent:' + agent.color" x-text="agent.initial"></span>
+            <div>
+              <strong x-text="agent.name"></strong>
+              <small x-text="agent.role"></small>
+            </div>
+            <span class="agent-load" x-text="agentCount(agent.id)"></span>
+          </div>
+        </template>
+      </div>
+    </aside>
+
+    <main class="main">
+      <header class="topbar">
+        <div>
+          <div class="eyebrow">Live operations</div>
+          <h1>Autonomous engineering control room</h1>
+        </div>
+        <div class="top-actions">
+          <div class="token-box">
+            <span>Bearer</span>
+            <input type="password" x-model="token" placeholder="token for protected APIs">
+            <button @click="saveToken()">Save</button>
+          </div>
+          <button class="primary" @click="refresh()">Refresh</button>
+        </div>
+      </header>
+
+      <section class="status-grid">
+        <article class="metric-card hero">
+          <div class="metric-label">System Health</div>
+          <div class="health-line">
+            <span class="pulse" :class="health.status === 'ok' ? 'ok' : 'bad'"></span>
+            <strong x-text="health.status || 'unknown'"></strong>
+          </div>
+          <p x-text="healthSummary()"></p>
+        </article>
+        <article class="metric-card">
+          <div class="metric-label">Workflows</div>
+          <strong class="metric" x-text="operations.length"></strong>
+          <span class="muted">latest tracked runs</span>
+        </article>
+        <article class="metric-card">
+          <div class="metric-label">Active Tasks</div>
+          <strong class="metric warn" x-text="activeTaskCount()"></strong>
+          <span class="muted">queued / running / retry</span>
+        </article>
+        <article class="metric-card">
+          <div class="metric-label">Attention</div>
+          <strong class="metric danger" x-text="attentionCount()"></strong>
+          <span class="muted">failed or dead-lettered</span>
+        </article>
+      </section>
+
+      <section class="workspace">
+        <div class="operations-panel panel">
+          <div class="panel-head">
+            <div>
+              <div class="eyebrow">Workflow stream</div>
+              <h2>Active operations</h2>
+            </div>
+            <span class="chip" x-text="lastUpdatedLabel()"></span>
+          </div>
+
+          <template x-if="error">
+            <div class="notice error" x-text="error"></div>
+          </template>
+
+          <template x-if="!error && operations.length === 0">
+            <div class="empty">
+              <strong>No workflows yet</strong>
+              <span>Create a mock GitHub issue workflow to watch agents coordinate here.</span>
+            </div>
+          </template>
+
+          <div class="workflow-list">
+            <template x-for="operation in operations" :key="operation.workflow.id">
+              <button class="workflow-row" :class="{selected: selected && selected.workflow.id === operation.workflow.id}" @click="select(operation)">
+                <div class="workflow-main">
+                  <div class="row-title">
+                    <strong x-text="operation.workflow.type"></strong>
+                    <span class="status" :class="operation.workflow.status" x-text="operation.workflow.status"></span>
+                  </div>
+                  <p x-text="operation.workflow.current_state"></p>
+                  <div class="task-rail">
+                    <template x-for="task in operation.tasks" :key="task.id">
+                      <span class="rail-dot" :class="task.status" :title="task.agent + ' · ' + task.status"></span>
+                    </template>
+                  </div>
+                </div>
+                <div class="workflow-meta">
+                  <span x-text="shortId(operation.workflow.id)"></span>
+                  <small x-text="timeAgo(operation.workflow.updated_at)"></small>
+                </div>
+              </button>
+            </template>
+          </div>
+        </div>
+
+        <aside class="detail-panel panel" x-show="selected" x-cloak>
+          <div class="panel-head">
+            <div>
+              <div class="eyebrow">Selected operation</div>
+              <h2 x-text="selected?.workflow.type"></h2>
+            </div>
+            <span class="status" :class="selected?.workflow.status" x-text="selected?.workflow.status"></span>
+          </div>
+
+          <div class="tabs">
+            <button :class="{active: tab === 'tasks'}" @click="tab = 'tasks'">Tasks</button>
+            <button :class="{active: tab === 'events'}" @click="loadEvents()">Events</button>
+            <button :class="{active: tab === 'artifacts'}" @click="loadArtifacts()">Artifacts</button>
+            <button :class="{active: tab === 'audit'}" @click="loadAudit()">Audit</button>
+          </div>
+
+          <section x-show="tab === 'tasks'" class="timeline">
+            <template x-for="task in selected?.tasks || []" :key="task.id">
+              <article class="task-card">
+                <div class="task-marker" :class="task.status"></div>
+                <div class="task-body">
+                  <div class="row-title">
+                    <strong x-text="agentName(task.agent)"></strong>
+                    <span class="status" :class="task.status" x-text="task.status"></span>
+                  </div>
+                  <p x-text="task.title"></p>
+                  <small x-text="task.type + ' · attempts ' + task.attempt_count + '/' + task.max_attempts"></small>
+                  <details x-show="task.output || task.error">
+                    <summary>Payload</summary>
+                    <pre x-text="json(task.output || task.error)"></pre>
+                  </details>
+                </div>
+              </article>
+            </template>
+          </section>
+
+          <section x-show="tab === 'events'">
+            <template x-for="event in events" :key="event.id">
+              <article class="log-card">
+                <strong x-text="event.type"></strong>
+                <small x-text="event.source + ' · ' + timeAgo(event.occurred_at)"></small>
+                <pre x-text="json(event.payload)"></pre>
+              </article>
+            </template>
+          </section>
+
+          <section x-show="tab === 'artifacts'">
+            <template x-for="artifact in artifacts" :key="artifact.id">
+              <article class="log-card">
+                <strong x-text="artifact.type + ' · ' + artifact.name"></strong>
+                <small x-text="artifact.uri"></small>
+                <pre x-text="json(artifact.metadata)"></pre>
+              </article>
+            </template>
+          </section>
+
+          <section x-show="tab === 'audit'">
+            <template x-if="auditError"><div class="notice error" x-text="auditError"></div></template>
+            <template x-for="event in auditEvents" :key="event.id">
+              <article class="log-card">
+                <strong x-text="event.agent + ' · ' + event.tool"></strong>
+                <small x-text="event.status + ' · ' + timeAgo(event.occurred_at)"></small>
+                <pre x-text="json(event)"></pre>
+              </article>
+            </template>
+          </section>
+        </aside>
+      </section>
+    </main>
+  </div>
+
+  <script src="/dashboard/app.js"></script>
+</body>
+</html>

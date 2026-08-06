@@ -9,6 +9,8 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"os"
+	"strconv"
 	"strings"
 
 	"swarm/internal/app"
@@ -33,7 +35,10 @@ func (s *Server) Handler() http.Handler {
 }
 
 func (s *Server) routes() {
+	s.mux.HandleFunc("GET /", s.redirectDashboard)
+	s.mux.Handle("GET /dashboard/", s.dashboard())
 	s.mux.HandleFunc("GET /healthz", s.health)
+	s.mux.HandleFunc("GET /operations", s.requireRole(roleViewer, s.operations))
 	s.mux.HandleFunc("POST /mock/github/issues/opened", s.githubIssueOpened)
 	s.mux.HandleFunc("GET /audit/events", s.requireRole(roleAdmin, s.auditEvents))
 	s.mux.HandleFunc("POST /memory", s.requireRole(roleOperator, s.putMemory))
@@ -57,6 +62,76 @@ func (s *Server) health(w http.ResponseWriter, _ *http.Request) {
 		"llm_provider":    s.app.Config.LLMProvider,
 		"embedded_worker": s.app.Config.RunEmbeddedWorker,
 		"workspace_root":  s.app.Workspace.Root(),
+	})
+}
+
+func (s *Server) redirectDashboard(w http.ResponseWriter, r *http.Request) {
+	http.Redirect(w, r, "/dashboard/", http.StatusFound)
+}
+
+func (s *Server) dashboard() http.Handler {
+	root := os.Getenv("DASHBOARD_ROOT")
+	if root == "" {
+		root = dashboardRoot()
+	}
+	return http.StripPrefix("/dashboard/", http.FileServer(http.Dir(root)))
+}
+
+func dashboardRoot() string {
+	candidates := []string{
+		"apps/dashboard",
+		"../../apps/dashboard",
+		"../../../apps/dashboard",
+	}
+	for _, candidate := range candidates {
+		if info, err := os.Stat(candidate); err == nil && info.IsDir() {
+			return candidate
+		}
+	}
+	return "apps/dashboard"
+}
+
+func (s *Server) operations(w http.ResponseWriter, r *http.Request) {
+	limit := 25
+	if value := r.URL.Query().Get("limit"); value != "" {
+		parsed, err := strconv.Atoi(value)
+		if err == nil && parsed > 0 && parsed <= 100 {
+			limit = parsed
+		}
+	}
+
+	workflows, err := s.app.Store.ListWorkflows(r.Context(), limit)
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+		return
+	}
+
+	operations := make([]map[string]any, 0, len(workflows))
+	statusCounts := map[string]int{}
+	agentCounts := map[string]int{}
+	taskCounts := map[string]int{}
+	for _, workflow := range workflows {
+		tasks, err := s.app.Store.ListTasksByWorkflow(r.Context(), workflow.ID)
+		if err != nil {
+			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+			return
+		}
+		statusCounts[workflow.Status]++
+		for _, task := range tasks {
+			agentCounts[task.Agent]++
+			taskCounts[task.Status]++
+		}
+		operations = append(operations, map[string]any{
+			"workflow": workflow,
+			"tasks":    tasks,
+		})
+	}
+
+	writeJSON(w, http.StatusOK, map[string]any{
+		"operations":    operations,
+		"status_counts": statusCounts,
+		"agent_counts":  agentCounts,
+		"task_counts":   taskCounts,
 	})
 }
 
@@ -337,7 +412,7 @@ func securityHeaders(next http.Handler) http.Handler {
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		w.Header().Set("X-Frame-Options", "DENY")
 		w.Header().Set("Referrer-Policy", "no-referrer")
-		w.Header().Set("Content-Security-Policy", "default-src 'none'; frame-ancestors 'none'")
+		w.Header().Set("Content-Security-Policy", "default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'")
 		next.ServeHTTP(w, r)
 	})
 }

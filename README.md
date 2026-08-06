@@ -58,6 +58,14 @@ Check health:
 curl http://localhost:8080/healthz
 ```
 
+Open the operations dashboard:
+
+```text
+http://localhost:8080/dashboard/
+```
+
+The dashboard app lives in `apps/dashboard` and is served by the Go API. It uses Alpine.js with static HTML/CSS/JS and no frontend build pipeline. It shows system health, recent workflows, agent task status, workflow events, artifacts, and audit logs. If API auth is enabled, paste a bearer token into the dashboard token field.
+
 ## Durable local backend
 
 Docker Compose runs Postgres with pgvector and Redis:

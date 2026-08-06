@@ -8,6 +8,7 @@ import (
 type Store interface {
 	CreateWorkflow(context.Context, Workflow) (Workflow, error)
 	GetWorkflow(context.Context, string) (Workflow, error)
+	ListWorkflows(context.Context, int) ([]Workflow, error)
 	UpdateWorkflow(context.Context, Workflow) (Workflow, error)
 
 	CreateTask(context.Context, Task) (Task, error)

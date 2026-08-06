@@ -10,6 +10,7 @@ services:
       DATABASE_URL: ${DATABASE_URL:-postgres://agent_platform:agent_platform@postgres:5432/agent_platform?sslmode=disable}
       REDIS_URL: ${REDIS_URL:-redis://redis:6379/0}
       LLM_PROVIDER: ${LLM_PROVIDER:-fake}
+      DASHBOARD_ROOT: ${DASHBOARD_ROOT:-/app/apps/dashboard}
     ports:
       - "${API_HOST_PORT:-8080}:8080"
     depends_on:

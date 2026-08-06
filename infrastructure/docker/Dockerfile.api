@@ -1,11 +1,3 @@
-FROM golang:1.22-alpine AS builder
-WORKDIR /src
-COPY . .
-RUN go build -o /out/api ./apps/api/cmd
-
-FROM alpine:3.20
-COPY --from=builder /out/api /usr/local/bin/api
-ENTRYPOINT ["api"]
 FROM golang:1.22-alpine AS build
 
 WORKDIR /src
@@ -16,5 +8,7 @@ RUN go build -o /out/api ./apps/api/cmd
 
 FROM alpine:3.20
 COPY --from=build /out/api /usr/local/bin/api
+COPY --from=build /src/apps/dashboard /app/apps/dashboard
+ENV DASHBOARD_ROOT=/app/apps/dashboard
 EXPOSE 8080
 ENTRYPOINT ["api"]

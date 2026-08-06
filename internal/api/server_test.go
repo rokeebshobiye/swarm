@@ -183,6 +183,65 @@ func TestAdminCanReadAuditLog(t *testing.T) {
 	}
 }
 
+func TestDashboardRedirectAndStaticApp(t *testing.T) {
+	application := newTestApp(t, config.Config{
+		Port:              ":0",
+		StoreDriver:       "memory",
+		QueueDriver:       "memory",
+		MemoryDriver:      "memory",
+		LLMProvider:       "fake",
+		GitHubClient:      "fake",
+		WorkspaceRoot:     t.TempDir(),
+		RunEmbeddedWorker: false,
+	})
+
+	redirectRequest := httptest.NewRequest(http.MethodGet, "/", nil)
+	redirectResponse := httptest.NewRecorder()
+	api.NewServer(application).Handler().ServeHTTP(redirectResponse, redirectRequest)
+	if redirectResponse.Code != http.StatusFound {
+		t.Fatalf("redirect status = %d, want found", redirectResponse.Code)
+	}
+
+	appRequest := httptest.NewRequest(http.MethodGet, "/dashboard/", nil)
+	appResponse := httptest.NewRecorder()
+	api.NewServer(application).Handler().ServeHTTP(appResponse, appRequest)
+	if appResponse.Code != http.StatusOK {
+		t.Fatalf("app status = %d, want ok", appResponse.Code)
+	}
+	if !bytes.Contains(appResponse.Body.Bytes(), []byte("Command Center")) {
+		t.Fatal("dashboard app content not found")
+	}
+}
+
+func TestOperationsEndpointReturnsWorkflowTasks(t *testing.T) {
+	application := newTestApp(t, config.Config{
+		Port:              ":0",
+		StoreDriver:       "memory",
+		QueueDriver:       "memory",
+		MemoryDriver:      "memory",
+		LLMProvider:       "fake",
+		GitHubClient:      "fake",
+		WorkspaceRoot:     t.TempDir(),
+		RunEmbeddedWorker: false,
+		APIViewerTokens:   []string{"viewer-token"},
+	})
+	_ = postIssue(t, application, nil)
+
+	request := httptest.NewRequest(http.MethodGet, "/operations", nil)
+	request.Header.Set("Authorization", "Bearer viewer-token")
+	response := httptest.NewRecorder()
+	api.NewServer(application).Handler().ServeHTTP(response, request)
+	if response.Code != http.StatusOK {
+		t.Fatalf("status = %d, want ok: %s", response.Code, response.Body.String())
+	}
+	if !bytes.Contains(response.Body.Bytes(), []byte(`"operations"`)) {
+		t.Fatal("operations response missing operations")
+	}
+	if !bytes.Contains(response.Body.Bytes(), []byte(`"tasks"`)) {
+		t.Fatal("operations response missing tasks")
+	}
+}
+
 func newTestApp(t *testing.T, cfg config.Config) *app.App {
 	t.Helper()
 	application, err := app.New(context.Background(), cfg)

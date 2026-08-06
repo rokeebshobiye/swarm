@@ -19,6 +19,7 @@ resource "kubernetes_config_map_v1" "config" {
     LLM_PROVIDER         = var.llm_provider
     GITHUB_CLIENT        = var.github_client
     WORKSPACE_ROOT       = "/workspaces"
+    DASHBOARD_ROOT       = "/app/apps/dashboard"
     GITHUB_API_BASE_URL  = "https://api.github.com"
     OPENAI_BASE_URL      = "https://api.openai.com/v1"
     ANTHROPIC_BASE_URL   = "https://api.anthropic.com/v1"
