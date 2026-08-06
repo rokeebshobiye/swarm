@@ -342,3 +342,16 @@ Forge can perform a deterministic MVP deployment readiness review when task inpu
 ```
 
 Forge inspects Docker, Kubernetes, Terraform, and GitHub Actions files, runs `go test ./...` when a `go.mod` file is present, flags deployment-readiness gaps, and emits a `deployment_readiness` artifact.
+
+Luna can perform a deterministic MVP frontend update when task input includes repository context:
+
+```json
+{
+  "repository": "/path/to/local/git/repo",
+  "branch": "agent/wf_local/change",
+  "ui_file": "frontend/components/BillingWebhookPanel.tsx",
+  "ui_content": "export function BillingWebhookPanel() { return <div>Billing webhook status</div>; }\n"
+}
+```
+
+Luna writes frontend/UI files inside a workflow-scoped workspace, runs `npm test` or `npm run build` when package scripts exist, captures a frontend diff artifact, and commits the workspace changes.
