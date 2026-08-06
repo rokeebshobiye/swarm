@@ -32,7 +32,7 @@ func TestCoderGeneratesAndWritesStructuredChanges(t *testing.T) {
 		llm.CapabilityCodeGeneration: {{Provider: "fake", Model: "test-coder"}},
 	})
 
-	result, err := coding.New(router).Implement(context.Background(), ws, "Create a responsive landing page")
+	result, err := coding.New(router).Implement(context.Background(), ws, "Create a responsive landing page", "luna", "frontend.implementation")
 	if err != nil {
 		t.Fatalf("implement: %v", err)
 	}

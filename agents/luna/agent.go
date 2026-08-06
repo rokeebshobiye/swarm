@@ -63,8 +63,10 @@ func (a Agent) executeWithWorkspace(ctx context.Context, task agentsdk.Task, rep
 		return agentsdk.Result{}, err
 	}
 	var changes []coding.Change
+	var generated coding.Result
 	if a.Coder != nil {
-		generated, generateErr := a.Coder.Implement(ctx, ws, requirement)
+		var generateErr error
+		generated, generateErr = a.Coder.Implement(ctx, ws, requirement, "luna", task.Type)
 		if generateErr != nil {
 			return agentsdk.Result{}, generateErr
 		}
@@ -110,6 +112,8 @@ func (a Agent) executeWithWorkspace(ctx context.Context, task agentsdk.Task, rep
 			"changed_files": changePaths(changes),
 			"commit_sha":    commitSHA,
 			"check_output":  checkOutput,
+			"skills":        generated.Skills,
+			"bundle_hash":   generated.BundleHash,
 		},
 		Artifacts: []agentsdk.Artifact{
 			{

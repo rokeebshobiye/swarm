@@ -118,8 +118,8 @@ func newWithGitHubClient(ctx context.Context, cfg config.Config, githubClient gi
 	}
 	registry := agents.NewRegistry(
 		atlasagent.Agent{WorkspaceManager: workspaceManager, Analyzer: workspace.NewAnalyzer()},
-		novaagent.Agent{WorkspaceManager: workspaceManager, ToolGateway: toolGateway, Coder: coding.New(llmRouter)},
-		lunaagent.Agent{WorkspaceManager: workspaceManager, Coder: coding.New(llmRouter)},
+		novaagent.Agent{WorkspaceManager: workspaceManager, ToolGateway: toolGateway, Coder: coding.New(llmRouter, bundleCatalog)},
+		lunaagent.Agent{WorkspaceManager: workspaceManager, Coder: coding.New(llmRouter, bundleCatalog)},
 		sentinelagent.Agent{WorkspaceManager: workspaceManager},
 		forgeagent.Agent{WorkspaceManager: workspaceManager, Analyzer: workspace.NewAnalyzer()},
 		hermesagent.Agent{WorkspaceManager: workspaceManager},

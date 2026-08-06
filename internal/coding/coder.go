@@ -8,11 +8,13 @@ import (
 	"strings"
 
 	"swarm/internal/workspace"
+	"swarm/packages/agent-sdk/bundle"
 	"swarm/packages/llm"
 )
 
 type Coder struct {
-	Router *llm.Router
+	Router  *llm.Router
+	Bundles *bundle.Catalog
 }
 
 type Change struct {
@@ -21,15 +23,21 @@ type Change struct {
 }
 
 type Result struct {
-	Summary string   `json:"summary"`
-	Files   []Change `json:"files"`
+	Summary    string   `json:"summary"`
+	Files      []Change `json:"files"`
+	Skills     []string `json:"skills,omitempty"`
+	BundleHash string   `json:"bundle_hash,omitempty"`
 }
 
-func New(router *llm.Router) *Coder {
-	return &Coder{Router: router}
+func New(router *llm.Router, catalogs ...*bundle.Catalog) *Coder {
+	coder := &Coder{Router: router}
+	if len(catalogs) > 0 {
+		coder.Bundles = catalogs[0]
+	}
+	return coder
 }
 
-func (c *Coder) Implement(ctx context.Context, ws *workspace.Workspace, requirement string) (Result, error) {
+func (c *Coder) Implement(ctx context.Context, ws *workspace.Workspace, requirement string, agentName string, taskType string) (Result, error) {
 	if c == nil || c.Router == nil {
 		return Result{}, errors.New("coding LLM router is required")
 	}
@@ -37,7 +45,25 @@ func (c *Coder) Implement(ctx context.Context, ws *workspace.Workspace, requirem
 	if err != nil {
 		return Result{}, fmt.Errorf("snapshot workspace: %w", err)
 	}
-	prompt := fmt.Sprintf(`You are the implementation engineer in an autonomous coding agent.
+	instructions := "You are the implementation engineer in an autonomous coding agent."
+	var skills []string
+	var bundleHash string
+	if c.Bundles != nil {
+		compiled, composeErr := c.Bundles.Compose(bundle.ComposeRequest{
+			Agent:     agentName,
+			TaskType:  taskType,
+			TaskInput: requirement,
+		})
+		if composeErr != nil {
+			return Result{}, fmt.Errorf("compose agent instructions: %w", composeErr)
+		}
+		instructions = compiled.Instructions
+		skills = compiled.Skills
+		bundleHash = compiled.Hash
+	}
+	prompt := fmt.Sprintf(`%s
+
+You are the implementation engineer in an autonomous coding agent.
 
 Implement the requirement below in the repository. Inspect the repository snapshot,
 preserve its existing conventions, and make the smallest complete working change.
@@ -59,12 +85,12 @@ Rules:
 - Return complete contents for every file you create or modify.
 - Do not include .git files, secrets, dependencies, generated bundles, or lockfiles unless required.
 - Do not return documentation-only files for a coding request.
-- Make the result runnable and accessible.`, requirement, snapshot)
+- Make the result runnable and accessible.`, instructions, requirement, snapshot)
 
 	response, err := c.Router.Generate(ctx, llm.GenerateRequest{
 		Capability: llm.CapabilityCodeGeneration,
 		Messages: []llm.Message{
-			{Role: "system", Content: "You modify repository files. Follow the output schema exactly."},
+			{Role: "system", Content: instructions + "\n\nYou modify repository files. Follow the output schema exactly."},
 			{Role: "user", Content: prompt},
 		},
 		Metadata: map[string]any{"task": "repository_implementation"},
@@ -94,6 +120,8 @@ Rules:
 			return Result{}, fmt.Errorf("write %s: %w", file.Path, err)
 		}
 	}
+	result.Skills = skills
+	result.BundleHash = bundleHash
 	return result, nil
 }
 
