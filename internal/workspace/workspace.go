@@ -108,6 +108,13 @@ func (w *Workspace) Diff(ctx context.Context) (string, error) {
 	return runCommand(ctx, w.Path, "git", "diff", "--")
 }
 
+func (w *Workspace) DiffAgainst(ctx context.Context, baseRef string) (string, error) {
+	if strings.TrimSpace(baseRef) == "" {
+		baseRef = "HEAD~1"
+	}
+	return runCommand(ctx, w.Path, "git", "diff", baseRef, "--")
+}
+
 func (w *Workspace) CommitAll(ctx context.Context, message string) (string, error) {
 	if strings.TrimSpace(message) == "" {
 		return "", errors.New("commit message is required")

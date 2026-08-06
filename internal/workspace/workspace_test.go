@@ -55,6 +55,13 @@ func TestWorkspaceCheckoutReadWriteDiffAndCommit(t *testing.T) {
 	if commitSHA == "" {
 		t.Fatal("commit sha is empty")
 	}
+	diff, err := ws.DiffAgainst(ctx, "HEAD~1")
+	if err != nil {
+		t.Fatalf("diff against: %v", err)
+	}
+	if !strings.Contains(diff, "implementation plan") {
+		t.Fatalf("diff did not include implementation plan: %s", diff)
+	}
 }
 
 func TestWorkspaceRejectsEscapingPaths(t *testing.T) {

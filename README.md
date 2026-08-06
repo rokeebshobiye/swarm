@@ -306,3 +306,15 @@ Nova can perform a deterministic MVP repository edit when task input includes re
 ```
 
 Nova writes inside a workflow-scoped workspace, captures a diff artifact, runs `go test ./...` when a `go.mod` file is present, and commits the workspace changes.
+
+Sentinel can perform a deterministic MVP review when task input includes repository context:
+
+```json
+{
+  "repository": "/path/to/local/git/repo",
+  "branch": "agent/wf_local/change",
+  "base_ref": "HEAD~1"
+}
+```
+
+Sentinel reviews the diff, runs `go test ./...` when a `go.mod` file is present, flags common risks such as secret-like content, and emits a `code_review` artifact.
