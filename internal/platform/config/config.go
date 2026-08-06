@@ -12,6 +12,12 @@ type Config struct {
 	DatabaseURL             string
 	RedisURL                string
 	LLMProvider             string
+	OpenAIAPIKey            string
+	OpenAIBaseURL           string
+	AnthropicAPIKey         string
+	AnthropicBaseURL        string
+	GeminiAPIKey            string
+	GeminiBaseURL           string
 	WorkspaceRoot           string
 	GitHubClient            string
 	GitHubAppID             string
@@ -30,6 +36,12 @@ func Load() Config {
 		DatabaseURL:             env("DATABASE_URL", "postgres://agent_platform:agent_platform@localhost:5432/agent_platform?sslmode=disable"),
 		RedisURL:                env("REDIS_URL", "redis://localhost:6379/0"),
 		LLMProvider:             env("LLM_PROVIDER", "fake"),
+		OpenAIAPIKey:            env("OPENAI_API_KEY", ""),
+		OpenAIBaseURL:           env("OPENAI_BASE_URL", ""),
+		AnthropicAPIKey:         env("ANTHROPIC_API_KEY", ""),
+		AnthropicBaseURL:        env("ANTHROPIC_BASE_URL", ""),
+		GeminiAPIKey:            env("GEMINI_API_KEY", ""),
+		GeminiBaseURL:           env("GEMINI_BASE_URL", ""),
 		WorkspaceRoot:           env("WORKSPACE_ROOT", ".workspaces"),
 		GitHubClient:            env("GITHUB_CLIENT", "fake"),
 		GitHubAppID:             env("GITHUB_APP_ID", ""),

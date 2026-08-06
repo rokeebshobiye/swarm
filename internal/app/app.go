@@ -180,9 +180,9 @@ func buildLLMRouter(cfg config.Config) *llm.Router {
 	return llm.NewRouter(
 		[]llm.Provider{
 			fake.Provider{NameValue: "fake"},
-			openai.Provider{},
-			claude.Provider{},
-			gemini.Provider{},
+			openai.Provider{APIKey: cfg.OpenAIAPIKey, BaseURL: cfg.OpenAIBaseURL},
+			claude.Provider{APIKey: cfg.AnthropicAPIKey, BaseURL: cfg.AnthropicBaseURL},
+			gemini.Provider{APIKey: cfg.GeminiAPIKey, BaseURL: cfg.GeminiBaseURL},
 		},
 		map[llm.Capability][]llm.ModelRoute{
 			llm.CapabilityArchitectureReasoning: {

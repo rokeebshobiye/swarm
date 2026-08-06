@@ -104,13 +104,26 @@ The default provider is deterministic `fake`, so the MVP runs without external A
 LLM_PROVIDER=fake
 ```
 
-Provider adapter boundaries exist for:
+Provider adapters exist for:
 
 - OpenAI
 - Anthropic Claude
 - Google Gemini
 
-Real provider calls are intentionally not enabled until prompt contracts, structured outputs, and secret handling are finalized.
+Real provider calls are enabled by selecting the provider and setting its API key:
+
+```text
+LLM_PROVIDER=openai
+OPENAI_API_KEY=...
+
+LLM_PROVIDER=anthropic
+ANTHROPIC_API_KEY=...
+
+LLM_PROVIDER=google
+GEMINI_API_KEY=...
+```
+
+OpenAI uses the Responses API for generation and Embeddings API for vectors. Anthropic uses the Messages API for generation. Gemini uses `generateContent` for generation and `embedContent` for vectors. If a configured provider fails, the router can fall back to the deterministic fake route configured for each capability.
 
 ## Tool Gateway
 
