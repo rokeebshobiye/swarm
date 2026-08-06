@@ -36,6 +36,7 @@ type GitHubIssueEvent struct {
 	DocsContent        string `json:"docs_content,omitempty"`
 	UIFile             string `json:"ui_file,omitempty"`
 	UIContent          string `json:"ui_content,omitempty"`
+	DeliveryID         string `json:"delivery_id,omitempty"`
 	IssueNumber        int    `json:"issue_number"`
 	Title              string `json:"title"`
 	Body               string `json:"body"`
@@ -69,6 +70,9 @@ func (s *Service) HandleGitHubIssueOpened(ctx context.Context, event GitHubIssue
 		},
 		CreatedAt: now,
 		UpdatedAt: now,
+	}
+	if event.DeliveryID != "" {
+		workflow.SourceEvent["delivery_id"] = event.DeliveryID
 	}
 
 	workflow, err := s.store.CreateWorkflow(ctx, workflow)

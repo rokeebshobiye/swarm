@@ -18,10 +18,16 @@ var (
 )
 
 type Manager struct {
-	root    string
-	locksMu sync.Mutex
-	locks   map[string]*sync.Mutex
+	root         string
+	locksMu      sync.Mutex
+	locks        map[string]*sync.Mutex
+	tokenMu      sync.RWMutex
+	gitTokenFunc TokenProvider
 }
+
+// TokenProvider returns a short-lived token used by git when cloning a private
+// repository into a workflow workspace.
+type TokenProvider func(context.Context) (string, error)
 
 func NewManager(root string) (*Manager, error) {
 	if root == "" {
@@ -39,6 +45,12 @@ func NewManager(root string) (*Manager, error) {
 
 func (m *Manager) Root() string {
 	return m.root
+}
+
+func (m *Manager) SetGitTokenProvider(provider TokenProvider) {
+	m.tokenMu.Lock()
+	defer m.tokenMu.Unlock()
+	m.gitTokenFunc = provider
 }
 
 func (m *Manager) WithLock(workflowID string, fn func() error) error {
@@ -101,7 +113,18 @@ func (m *Manager) Checkout(ctx context.Context, request CheckoutRequest) (*Works
 		return nil, err
 	}
 
-	if _, err := runCommand(ctx, m.root, "git", "clone", request.Repository, target); err != nil {
+	var env []string
+	m.tokenMu.RLock()
+	provider := m.gitTokenFunc
+	m.tokenMu.RUnlock()
+	if provider != nil {
+		token, err := provider(ctx)
+		if err != nil {
+			return nil, fmt.Errorf("get git token: %w", err)
+		}
+		env = []string{"GITHUB_APP_INSTALLATION_TOKEN=" + token}
+	}
+	if _, err := runCommandWithEnv(ctx, m.root, env, "git", "clone", request.Repository, target); err != nil {
 		return nil, err
 	}
 	if request.Branch != "" {
@@ -192,11 +215,18 @@ func (w *Workspace) resolve(relativePath string) (string, error) {
 }
 
 func runCommand(ctx context.Context, dir string, command string, args ...string) (string, error) {
+	return runCommandWithEnv(ctx, dir, nil, command, args...)
+}
+
+func runCommandWithEnv(ctx context.Context, dir string, extraEnv []string, command string, args ...string) (string, error) {
 	commandCtx, cancel := context.WithTimeout(ctx, 2*time.Minute)
 	defer cancel()
 
 	cmd := exec.CommandContext(commandCtx, command, args...)
 	cmd.Dir = dir
+	if len(extraEnv) > 0 {
+		cmd.Env = append(os.Environ(), extraEnv...)
+	}
 	output, err := cmd.CombinedOutput()
 	text := string(output)
 	if err != nil {

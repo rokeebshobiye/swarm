@@ -13,6 +13,7 @@ import (
 	"swarm/internal/api"
 	"swarm/internal/app"
 	"swarm/internal/platform/config"
+	githubfake "swarm/packages/github-client/fake"
 )
 
 func TestGitHubIssueOpenedAllowsUnsignedRequestWhenSecretUnset(t *testing.T) {
@@ -22,7 +23,6 @@ func TestGitHubIssueOpenedAllowsUnsignedRequestWhenSecretUnset(t *testing.T) {
 		QueueDriver:       "memory",
 		MemoryDriver:      "memory",
 		LLMProvider:       "fake",
-		GitHubClient:      "fake",
 		WorkspaceRoot:     t.TempDir(),
 		RunEmbeddedWorker: false,
 	})
@@ -40,7 +40,6 @@ func TestGitHubIssueOpenedRejectsInvalidSignatureWhenSecretSet(t *testing.T) {
 		QueueDriver:         "memory",
 		MemoryDriver:        "memory",
 		LLMProvider:         "fake",
-		GitHubClient:        "fake",
 		WorkspaceRoot:       t.TempDir(),
 		RunEmbeddedWorker:   false,
 		GitHubWebhookSecret: "secret",
@@ -59,7 +58,6 @@ func TestGitHubIssueOpenedAcceptsValidSignatureWhenSecretSet(t *testing.T) {
 		QueueDriver:         "memory",
 		MemoryDriver:        "memory",
 		LLMProvider:         "fake",
-		GitHubClient:        "fake",
 		WorkspaceRoot:       t.TempDir(),
 		RunEmbeddedWorker:   false,
 		GitHubWebhookSecret: "secret",
@@ -79,6 +77,88 @@ func TestGitHubIssueOpenedAcceptsValidSignatureWhenSecretSet(t *testing.T) {
 	}
 }
 
+func TestGitHubWebhookNormalizesOpenedIssueAcrossRepositories(t *testing.T) {
+	application := newTestApp(t, config.Config{
+		Port:                ":0",
+		StoreDriver:         "memory",
+		QueueDriver:         "memory",
+		MemoryDriver:        "memory",
+		LLMProvider:         "fake",
+		WorkspaceRoot:       t.TempDir(),
+		RunEmbeddedWorker:   false,
+		GitHubWebhookSecret: "secret",
+	})
+
+	body := []byte(`{"action":"opened","issue":{"number":17,"title":"Ship webhook intake","body":"Listen to issues across repositories.","html_url":"https://github.com/acme/demo/issues/17"},"repository":{"id":12345,"full_name":"acme/demo","name":"demo","clone_url":"https://github.com/acme/demo.git","default_branch":"main","owner":{"login":"acme"}}}`)
+	request := httptest.NewRequest(http.MethodPost, "/webhooks/github", bytes.NewReader(body))
+	request.Header.Set("Content-Type", "application/json")
+	request.Header.Set("X-GitHub-Event", "issues")
+	request.Header.Set("X-GitHub-Delivery", "delivery-17")
+	request.Header.Set("X-Hub-Signature-256", signature("secret", body))
+	response := httptest.NewRecorder()
+
+	api.NewServer(application).Handler().ServeHTTP(response, request)
+
+	if response.Code != http.StatusAccepted {
+		t.Fatalf("status = %d, want accepted: %s", response.Code, response.Body.String())
+	}
+	if !bytes.Contains(response.Body.Bytes(), []byte(`"project_id":"github/acme/demo"`)) {
+		t.Fatal("response did not include repository-scoped project")
+	}
+	if !bytes.Contains(response.Body.Bytes(), []byte(`"delivery_id":"delivery-17"`)) {
+		t.Fatal("response did not include GitHub delivery id")
+	}
+}
+
+func TestGitHubWebhookIgnoresNonOpenedIssueActions(t *testing.T) {
+	application := newTestApp(t, config.Config{
+		Port:                ":0",
+		StoreDriver:         "memory",
+		QueueDriver:         "memory",
+		MemoryDriver:        "memory",
+		LLMProvider:         "fake",
+		WorkspaceRoot:       t.TempDir(),
+		RunEmbeddedWorker:   false,
+		GitHubWebhookSecret: "secret",
+	})
+
+	body := []byte(`{"action":"closed","issue":{"number":17,"title":"Closed issue"},"repository":{"full_name":"acme/demo"}}`)
+	request := httptest.NewRequest(http.MethodPost, "/webhooks/github", bytes.NewReader(body))
+	request.Header.Set("X-GitHub-Event", "issues")
+	request.Header.Set("X-Hub-Signature-256", signature("secret", body))
+	response := httptest.NewRecorder()
+
+	api.NewServer(application).Handler().ServeHTTP(response, request)
+
+	if response.Code != http.StatusAccepted {
+		t.Fatalf("status = %d, want accepted: %s", response.Code, response.Body.String())
+	}
+	if !bytes.Contains(response.Body.Bytes(), []byte(`"status":"ignored"`)) {
+		t.Fatal("response did not report ignored action")
+	}
+}
+
+func TestGitHubWebhookRequiresEventHeader(t *testing.T) {
+	application := newTestApp(t, config.Config{
+		Port:              ":0",
+		StoreDriver:       "memory",
+		QueueDriver:       "memory",
+		MemoryDriver:      "memory",
+		LLMProvider:       "fake",
+		WorkspaceRoot:     t.TempDir(),
+		RunEmbeddedWorker: false,
+	})
+
+	request := httptest.NewRequest(http.MethodPost, "/webhooks/github", bytes.NewReader([]byte(`{}`)))
+	response := httptest.NewRecorder()
+
+	api.NewServer(application).Handler().ServeHTTP(response, request)
+
+	if response.Code != http.StatusBadRequest {
+		t.Fatalf("status = %d, want bad request: %s", response.Code, response.Body.String())
+	}
+}
+
 func TestProtectedEndpointRequiresBearerTokenWhenConfigured(t *testing.T) {
 	application := newTestApp(t, config.Config{
 		Port:              ":0",
@@ -86,7 +166,6 @@ func TestProtectedEndpointRequiresBearerTokenWhenConfigured(t *testing.T) {
 		QueueDriver:       "memory",
 		MemoryDriver:      "memory",
 		LLMProvider:       "fake",
-		GitHubClient:      "fake",
 		WorkspaceRoot:     t.TempDir(),
 		RunEmbeddedWorker: false,
 		APIViewerTokens:   []string{"viewer-token"},
@@ -108,7 +187,6 @@ func TestViewerCanReadButCannotWrite(t *testing.T) {
 		QueueDriver:       "memory",
 		MemoryDriver:      "memory",
 		LLMProvider:       "fake",
-		GitHubClient:      "fake",
 		WorkspaceRoot:     t.TempDir(),
 		RunEmbeddedWorker: false,
 		APIViewerTokens:   []string{"viewer-token"},
@@ -138,7 +216,6 @@ func TestOperatorCanWriteMemoryButCannotReadAuditLog(t *testing.T) {
 		QueueDriver:       "memory",
 		MemoryDriver:      "memory",
 		LLMProvider:       "fake",
-		GitHubClient:      "fake",
 		WorkspaceRoot:     t.TempDir(),
 		RunEmbeddedWorker: false,
 		APIOperatorTokens: []string{"operator-token"},
@@ -168,7 +245,6 @@ func TestAdminCanReadAuditLog(t *testing.T) {
 		QueueDriver:       "memory",
 		MemoryDriver:      "memory",
 		LLMProvider:       "fake",
-		GitHubClient:      "fake",
 		WorkspaceRoot:     t.TempDir(),
 		RunEmbeddedWorker: false,
 		APIAdminTokens:    []string{"admin-token"},
@@ -190,7 +266,6 @@ func TestDashboardRedirectAndStaticApp(t *testing.T) {
 		QueueDriver:       "memory",
 		MemoryDriver:      "memory",
 		LLMProvider:       "fake",
-		GitHubClient:      "fake",
 		WorkspaceRoot:     t.TempDir(),
 		RunEmbeddedWorker: false,
 	})
@@ -220,7 +295,6 @@ func TestOperationsEndpointReturnsWorkflowTasks(t *testing.T) {
 		QueueDriver:       "memory",
 		MemoryDriver:      "memory",
 		LLMProvider:       "fake",
-		GitHubClient:      "fake",
 		WorkspaceRoot:     t.TempDir(),
 		RunEmbeddedWorker: false,
 		APIViewerTokens:   []string{"viewer-token"},
@@ -244,7 +318,7 @@ func TestOperationsEndpointReturnsWorkflowTasks(t *testing.T) {
 
 func newTestApp(t *testing.T, cfg config.Config) *app.App {
 	t.Helper()
-	application, err := app.New(context.Background(), cfg)
+	application, err := app.NewWithGitHubClient(context.Background(), cfg, githubfake.NewClient())
 	if err != nil {
 		t.Fatalf("new app: %v", err)
 	}

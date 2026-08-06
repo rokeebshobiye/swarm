@@ -110,6 +110,30 @@ func TestWorkspaceCheckoutCanReuseExistingWorkspace(t *testing.T) {
 	}
 }
 
+func TestWorkspaceCheckoutRequestsGitToken(t *testing.T) {
+	ctx := context.Background()
+	source := createGitFixture(t)
+	manager, err := workspace.NewManager(filepath.Join(t.TempDir(), "workspaces"))
+	if err != nil {
+		t.Fatalf("new manager: %v", err)
+	}
+	calls := 0
+	manager.SetGitTokenProvider(func(context.Context) (string, error) {
+		calls++
+		return "installation-token", nil
+	})
+
+	if _, err := manager.Checkout(ctx, workspace.CheckoutRequest{
+		WorkflowID: "wf_token",
+		Repository: source,
+	}); err != nil {
+		t.Fatalf("checkout: %v", err)
+	}
+	if calls != 1 {
+		t.Fatalf("token provider calls = %d, want 1", calls)
+	}
+}
+
 func TestWorkspaceLockSerializesSameWorkflow(t *testing.T) {
 	manager, err := workspace.NewManager(filepath.Join(t.TempDir(), "workspaces"))
 	if err != nil {

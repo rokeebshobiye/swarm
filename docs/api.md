@@ -21,6 +21,7 @@ Once any token list is configured, send Authorization: Bearer <token>.
 |---|---|---|---|
 | GET | /healthz | none | Driver and process health summary |
 | GET | /dashboard/ | none | Static operations dashboard |
+| POST | /webhooks/github | webhook | Receive GitHub App webhook deliveries |
 | POST | /mock/github/issues/opened | webhook | Create an issue workflow |
 | GET | /operations | viewer | Recent workflows and task counts |
 | GET | /workflows/{id} | viewer | Workflow and tasks |
@@ -35,7 +36,18 @@ Once any token list is configured, send Authorization: Bearer <token>.
 | POST | /workspaces/analyze | operator | Clone and analyze a repository |
 | GET | /audit/events | admin | Tool Gateway audit events |
 
-## Issue intake
+## GitHub webhook intake
+
+Configure the GitHub App webhook URL as `https://your-public-host/webhooks/github`.
+The endpoint accepts `issues` events from any repository where the App is installed,
+verifies `X-Hub-Signature-256`, and creates workflows only for `action: opened`.
+Set `GITHUB_WEBHOOK_SECRET` to the same secret configured in the GitHub App.
+
+GitHub sends the repository clone URL, default branch, issue number, title, body,
+and issue URL. The endpoint normalizes those fields into the Orion workflow input.
+Other event types and issue actions return `202` with an ignored status.
+
+## Local/mock issue intake
 
 ~~~
 curl -X POST http://localhost:8080/mock/github/issues/opened \

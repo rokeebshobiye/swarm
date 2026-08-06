@@ -26,6 +26,7 @@ func (s *Server) routes() {
 	s.mux.Handle("GET /dashboard/", s.dashboard())
 	s.mux.HandleFunc("GET /healthz", s.health)
 	s.mux.HandleFunc("GET /operations", s.requireRole(roleViewer, s.operations))
+	s.mux.HandleFunc("POST /webhooks/github", s.githubWebhook)
 	s.mux.HandleFunc("POST /mock/github/issues/opened", s.githubIssueOpened)
 	s.mux.HandleFunc("GET /audit/events", s.requireRole(roleAdmin, s.auditEvents))
 	s.mux.HandleFunc("POST /memory", s.requireRole(roleOperator, s.putMemory))

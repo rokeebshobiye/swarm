@@ -12,6 +12,7 @@ required before autonomous production changes are appropriate.
 - In-memory and PostgreSQL/pgvector scoped memory.
 - Fake, OpenAI, Anthropic, and Gemini LLM adapters behind one router.
 - Fake and GitHub App-backed GitHub clients.
+- Separate API and Redis-backed worker Compose profile.
 - Tool Gateway permission checks and audit events.
 - Workflow-scoped workspaces with path containment and locking.
 - Embedded migration runner with version/checksum tracking and advisory locking.
@@ -36,8 +37,10 @@ and rollback procedures in the target environment.
 
 - Authentication is token-based; OIDC/SAML, identity, token rotation, and
   per-project authorization are still needed for larger deployments.
-- Issue intake is an MVP normalized endpoint, not a complete GitHub webhook
-  subscription with replay protection and event normalization.
+- GitHub issues webhook normalization and signature verification are implemented;
+  durable delivery replay protection, webhook delivery persistence, and public
+  HTTPS deployment still need to be added before treating the receiver as
+  production-grade.
 - Kubernetes uses in-cluster Postgres and Redis defaults; managed services are
   recommended for serious production use.
 - Workspace storage is ephemeral per pod; distributed work needs persistent
@@ -57,5 +60,5 @@ and rollback procedures in the target environment.
 - Set RUN_EMBEDDED_WORKER=false when API and worker are separate workloads.
 - Use a secret manager for provider keys, GitHub keys, database credentials, Redis
   credentials, and API tokens.
-- Keep LLM_PROVIDER=fake and GITHUB_CLIENT=fake in local development.
+- Keep LLM_PROVIDER=fake in local development and configure the GitHub App before processing real repositories.
 - Enable real providers only after cost, output-validation, and audit policies exist.

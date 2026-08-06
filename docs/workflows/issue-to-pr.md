@@ -1,8 +1,8 @@
 # Issue to Pull Request workflow
 
-This is the current MVP workflow for turning a webhook-shaped issue event into an
-audited, dependency-aware implementation run. The endpoint is named mock because
-the project does not yet register a live GitHub webhook.
+This workflow turns a GitHub `issues` webhook with `action: opened` into an audited,
+dependency-aware implementation run. The webhook endpoint is repository-agnostic;
+it accepts deliveries for any repository where the GitHub App is installed.
 
 ## Workflow graph
 
@@ -23,7 +23,21 @@ the project does not yet register a live GitHub webhook.
 Orion creates all six tasks but queues only Atlas initially. The worker queues a
 task when every dependency has succeeded.
 
-## Start the workflow
+## Configure the live webhook
+
+Set the GitHub App webhook URL to:
+
+~~~
+https://your-public-host/webhooks/github
+~~~
+
+Install the App on all repositories that should be monitored and set the same
+secret in `GITHUB_WEBHOOK_SECRET`. Subscribe the App to the `Issues` event.
+
+GitHub cannot deliver directly to `localhost`; use a public HTTPS deployment or a
+development tunnel such as Cloudflare Tunnel or ngrok.
+
+## Local/mock workflow
 
 ~~~
 curl -X POST http://localhost:8080/mock/github/issues/opened \

@@ -2,8 +2,8 @@
 
 A Go monorepo for orchestrating and operating specialized AI agents.
 
-Swarm currently provides a deterministic MVP workflow: a webhook-shaped issue
-event becomes a dependency-aware workflow, agents run through a queue, and tasks,
+Swarm currently provides a deterministic MVP workflow: a GitHub issue webhook
+becomes a dependency-aware workflow, agents run through a queue, and tasks,
 events, runs, artifacts, memory, and tool calls are persisted or audited.
 
 ## Documentation
@@ -60,11 +60,10 @@ STORE_DRIVER=memory \
 QUEUE_DRIVER=memory \
 MEMORY_DRIVER=memory \
 LLM_PROVIDER=fake \
-GITHUB_CLIENT=fake \
 PORT=:8080 go run ./apps/api/cmd
 ```
 
-Create a mock issue workflow:
+Create a local mock issue workflow:
 
 ```sh
 curl -X POST http://localhost:8080/mock/github/issues/opened \
@@ -320,17 +319,20 @@ Audit events are available locally at:
 curl http://localhost:8080/audit/events
 ```
 
-The default integration uses a deterministic fake GitHub client. A real GitHub App adapter is available behind the same client interface:
+Swarm uses a GitHub App for repository access:
 
 ```text
-GITHUB_CLIENT=github_app
 GITHUB_APP_ID=123456
 GITHUB_APP_INSTALLATION_ID=789012
 GITHUB_APP_PRIVATE_KEY_FILE=/run/secrets/github-app-private-key.pem
 GITHUB_API_BASE_URL=https://api.github.com
 ```
 
-The adapter signs a GitHub App JWT, exchanges it for an installation access token, caches the token until near expiry, and uses GitHub REST APIs for repository reads, branch creation, file commits, pull requests, issue reads, and issue comments. Keep `GITHUB_CLIENT=fake` for local development unless real credentials are available.
+For Docker Compose, save the downloaded App private key as
+`./secrets/github-app-private-key.pem` (or set `GITHUB_APP_PRIVATE_KEY_HOST_FILE`
+to another host path). Compose mounts it read-only at the container path above.
+
+The adapter signs a GitHub App JWT, exchanges it for a short-lived installation access token, caches the token until near expiry, and uses GitHub REST APIs for repository reads, branch creation, file commits, pull requests, issue reads, and issue comments. The same short-lived App token is supplied to Git only during private repository checkout.
 
 ## Memory
 
@@ -513,7 +515,7 @@ Nova can perform a deterministic MVP repository edit when task input includes re
 
 Nova writes inside a workflow-scoped workspace, captures a diff artifact, runs `go test ./...` when a `go.mod` file is present, and commits the workspace changes.
 
-When Nova receives GitHub repository identity (`repository_full_name`, or `github_owner` plus `github_repository`, or a parseable GitHub clone URL) and its task allows `github.create_branch`, `github.create_commit`, and `github.open_pr`, it publishes the change through the Tool Gateway. The MVP uses the fake GitHub client, so branch, commit, and pull request operations are audited without requiring real GitHub credentials. Successful publishing adds a `pull_request` output and artifact.
+When Nova receives GitHub repository identity (`repository_full_name`, or `github_owner` plus `github_repository`, or a parseable GitHub clone URL) and its task allows `github.create_branch`, `github.create_commit`, and `github.open_pr`, it publishes the change through the Tool Gateway using the installed GitHub App. Branch, commit, and pull request operations are audited. Successful publishing adds a `pull_request` output and artifact.
 
 Sentinel can perform a deterministic MVP review when task input includes repository context:
 

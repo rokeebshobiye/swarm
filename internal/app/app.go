@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
@@ -26,9 +27,7 @@ import (
 	"swarm/internal/workspace"
 	agentbundle "swarm/packages/agent-sdk/bundle"
 	githubclient "swarm/packages/github-client"
-	githubfake "swarm/packages/github-client/fake"
 	"swarm/packages/github-client/githubapp"
-	githubtoken "swarm/packages/github-client/githubtoken"
 	"swarm/packages/llm"
 	"swarm/packages/llm/claude"
 	"swarm/packages/llm/fake"
@@ -57,6 +56,23 @@ type App struct {
 }
 
 func New(ctx context.Context, cfg config.Config) (*App, error) {
+	githubClient, err := buildGitHubClient(cfg)
+	if err != nil {
+		return nil, err
+	}
+	return newWithGitHubClient(ctx, cfg, githubClient)
+}
+
+// NewWithGitHubClient builds an application with an injected client. It is
+// intended for deterministic tests; production startup always uses GitHub App.
+func NewWithGitHubClient(ctx context.Context, cfg config.Config, githubClient githubclient.Client) (*App, error) {
+	return newWithGitHubClient(ctx, cfg, githubClient)
+}
+
+func newWithGitHubClient(ctx context.Context, cfg config.Config, githubClient githubclient.Client) (*App, error) {
+	if githubClient == nil {
+		return nil, errors.New("github client is required")
+	}
 	logger := slog.New(slog.NewJSONHandler(os.Stdout, nil))
 	store, storeCloser, err := buildStore(ctx, cfg)
 	if err != nil {
@@ -78,13 +94,6 @@ func New(ctx context.Context, cfg config.Config) (*App, error) {
 	}
 
 	llmRouter := buildLLMRouter(cfg)
-	githubClient, err := buildGitHubClient(cfg)
-	if err != nil {
-		for _, closer := range compactClosers(storeCloser, queueCloser) {
-			_ = closer.Close()
-		}
-		return nil, err
-	}
 	toolGateway := tools.NewGateway(githubClient, tools.NewAuditLog())
 	memoryStore, memoryCloser, err := buildMemoryStore(ctx, cfg)
 	if err != nil {
@@ -100,6 +109,11 @@ func New(ctx context.Context, cfg config.Config) (*App, error) {
 			_ = closer.Close()
 		}
 		return nil, err
+	}
+	if tokenProvider, ok := githubClient.(interface {
+		AccessToken(context.Context) (string, error)
+	}); ok {
+		workspaceManager.SetGitTokenProvider(tokenProvider.AccessToken)
 	}
 	registry := agents.NewRegistry(
 		atlasagent.Agent{WorkspaceManager: workspaceManager, Analyzer: workspace.NewAnalyzer()},
@@ -128,32 +142,19 @@ func New(ctx context.Context, cfg config.Config) (*App, error) {
 }
 
 func buildGitHubClient(cfg config.Config) (githubclient.Client, error) {
-	switch cfg.GitHubClient {
-	case "fake":
-		return githubfake.NewClient(), nil
-	case "github_app":
-		privateKey := cfg.GitHubAppPrivateKey
-		if privateKey == "" && cfg.GitHubAppPrivateKeyFile != "" {
-			content, err := os.ReadFile(cfg.GitHubAppPrivateKeyFile)
-			if err != nil {
-				return nil, fmt.Errorf("read GITHUB_APP_PRIVATE_KEY_FILE: %w", err)
-			}
-			privateKey = string(content)
-		}
-		return githubapp.New(githubapp.Config{
-			AppID:          cfg.GitHubAppID,
-			InstallationID: cfg.GitHubAppInstallationID,
-			PrivateKeyPEM:  privateKey,
-			BaseURL:        cfg.GitHubAPIBaseURL,
-		})
-	case "github_token":
-		return githubtoken.New(githubtoken.Config{
-			Token:   cfg.GitHubToken,
-			BaseURL: cfg.GitHubAPIBaseURL,
-		})
-	default:
-		return nil, fmt.Errorf("unsupported GITHUB_CLIENT %q", cfg.GitHubClient)
+	if cfg.GitHubAppPrivateKeyFile == "" {
+		return nil, errors.New("GITHUB_APP_PRIVATE_KEY_FILE is required")
 	}
+	privateKey, err := os.ReadFile(cfg.GitHubAppPrivateKeyFile)
+	if err != nil {
+		return nil, fmt.Errorf("read GITHUB_APP_PRIVATE_KEY_FILE: %w", err)
+	}
+	return githubapp.New(githubapp.Config{
+		AppID:          cfg.GitHubAppID,
+		InstallationID: cfg.GitHubAppInstallationID,
+		PrivateKeyPEM:  string(privateKey),
+		BaseURL:        cfg.GitHubAPIBaseURL,
+	})
 }
 
 func buildMemoryStore(ctx context.Context, cfg config.Config) (memory.Store, io.Closer, error) {

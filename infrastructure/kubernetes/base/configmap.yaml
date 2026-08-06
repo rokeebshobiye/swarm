@@ -10,7 +10,6 @@ data:
   MEMORY_DRIVER: "postgres"
   RUN_EMBEDDED_WORKER: "false"
   LLM_PROVIDER: "fake"
-  GITHUB_CLIENT: "fake"
   WORKSPACE_ROOT: "/workspaces"
   DASHBOARD_ROOT: "/app/apps/dashboard"
   GITHUB_API_BASE_URL: "https://api.github.com"

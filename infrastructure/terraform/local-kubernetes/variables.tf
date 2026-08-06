@@ -106,12 +106,6 @@ variable "api_viewer_tokens" {
   default     = ""
 }
 
-variable "github_client" {
-  description = "GitHub client implementation."
-  type        = string
-  default     = "fake"
-}
-
 variable "openai_api_key" {
   description = "OpenAI API key."
   type        = string

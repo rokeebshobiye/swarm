@@ -8,6 +8,9 @@ bin/
 dist/
 tmp/
 .workspaces/
+secrets/*.pem
+*.pem
+*.private-key.pem
 coverage.out
 
 .terraform/

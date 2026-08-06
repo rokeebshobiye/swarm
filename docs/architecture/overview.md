@@ -72,6 +72,7 @@ locking plus version/checksum records.
 
 The deterministic Go agents are the active execution path. LLM adapters and
 instruction bundles are loaded and available for a future provider-backed path,
-but current agent runs do not invoke the LLM router. Issue intake is an explicit
-MVP endpoint, not yet a complete GitHub webhook subscription and normalization
-layer.
+but current agent runs do not invoke the LLM router. The live GitHub webhook
+endpoint normalizes signed issues deliveries for any repository where the App
+is installed; durable replay protection and public deployment remain operational
+hardening work.

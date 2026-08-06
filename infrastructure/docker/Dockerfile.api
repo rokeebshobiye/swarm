@@ -15,5 +15,7 @@ COPY --from=build /src/apps/dashboard /app/apps/dashboard
 COPY infrastructure/docker/git-askpass /usr/local/bin/git-askpass
 RUN chmod 0755 /usr/local/bin/git-askpass
 ENV DASHBOARD_ROOT=/app/apps/dashboard
+ENV GIT_ASKPASS=/usr/local/bin/git-askpass
+ENV GIT_TERMINAL_PROMPT=0
 EXPOSE 8080
 ENTRYPOINT ["api"]

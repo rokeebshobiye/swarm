@@ -26,8 +26,6 @@ type Config struct {
 	GeminiAPIKey            string
 	GeminiBaseURL           string
 	WorkspaceRoot           string
-	GitHubClient            string
-	GitHubToken             string
 	GitHubAppID             string
 	GitHubAppInstallationID string
 	GitHubAppPrivateKey     string
@@ -59,8 +57,6 @@ func Load() Config {
 		GeminiAPIKey:            env("GEMINI_API_KEY", ""),
 		GeminiBaseURL:           env("GEMINI_BASE_URL", ""),
 		WorkspaceRoot:           env("WORKSPACE_ROOT", ".workspaces"),
-		GitHubClient:            env("GITHUB_CLIENT", "fake"),
-		GitHubToken:             env("GITHUB_TOKEN", ""),
 		GitHubAppID:             env("GITHUB_APP_ID", ""),
 		GitHubAppInstallationID: env("GITHUB_APP_INSTALLATION_ID", ""),
 		GitHubAppPrivateKey:     normalizePrivateKey(env("GITHUB_APP_PRIVATE_KEY", "")),

@@ -7,7 +7,6 @@ api_replicas    = 2
 worker_replicas = 2
 
 llm_provider  = "fake"
-github_client = "fake"
 
 postgres_password = "agent_platform"
 

@@ -143,6 +143,12 @@ func (c *Client) CreateBranch(ctx context.Context, request githubclient.CreateBr
 	}, nil
 }
 
+// AccessToken returns a cached GitHub App installation token for repository
+// operations that happen outside the REST client, such as git clone.
+func (c *Client) AccessToken(ctx context.Context) (string, error) {
+	return c.installationAccessToken(ctx)
+}
+
 func (c *Client) CreateCommit(ctx context.Context, request githubclient.CreateCommitRequest) (githubclient.Commit, error) {
 	var latest githubclient.Commit
 	for _, file := range request.Files {

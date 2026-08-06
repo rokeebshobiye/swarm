@@ -5,6 +5,6 @@ case "$1" in
     printf '%s\n' "x-access-token"
     ;;
   *)
-    printf '%s\n' "$GITHUB_TOKEN"
+    printf '%s\n' "$GITHUB_APP_INSTALLATION_TOKEN"
     ;;
 esac

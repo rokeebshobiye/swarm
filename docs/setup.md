@@ -16,9 +16,9 @@ test or npm run build when those scripts exist.
 
 ## Fast local mode
 
-This mode needs no Postgres, Redis, provider credentials, or GitHub credentials.
-It uses in-memory stores, the deterministic fake LLM route, and the fake GitHub
-client. Run the API, worker, and retry scheduler in one process:
+This mode needs no Postgres, Redis, or provider credentials. GitHub App
+credentials are required when a workflow accesses a real repository. Run the
+API, worker, and retry scheduler in one process:
 
 ~~~
 go test ./...
@@ -27,7 +27,6 @@ STORE_DRIVER=memory \
 QUEUE_DRIVER=memory \
 MEMORY_DRIVER=memory \
 LLM_PROVIDER=fake \
-GITHUB_CLIENT=fake \
 RUN_EMBEDDED_WORKER=true \
 PORT=:8080 \
 go run ./apps/api/cmd
@@ -57,6 +56,25 @@ docker compose up -d --build
 docker compose ps
 curl http://localhost:8080/healthz
 ~~~
+
+For the production-shaped local topology, run a separate Redis-backed worker:
+
+~~~
+RUN_EMBEDDED_WORKER=false docker compose --profile separate-worker up -d --build
+docker compose --profile separate-worker ps
+~~~
+
+The API receives webhooks and publishes task IDs to Redis; the worker consumes
+those IDs and runs the dependency-aware agent workflow.
+
+### GitHub App private key
+
+Use the file-based GitHub App key configuration. Download the private key from
+the GitHub App settings, save it as `./secrets/github-app-private-key.pem`, and
+keep it out of version control. Compose mounts that host file read-only at
+`/run/secrets/github-app-private-key.pem` and sets
+`GITHUB_APP_PRIVATE_KEY_FILE` to that container path. Set
+`GITHUB_APP_PRIVATE_KEY_HOST_FILE` if you store the key elsewhere.
 
 Compose waits for the migration service before starting the API. Useful commands:
 
@@ -124,12 +142,16 @@ environment variables take precedence.
 | LLM_PROVIDER | fake | openai, anthropic, or google are available |
 | LLM_MODEL | empty | Shared fallback model for agents without a per-agent override |
 | LLM_MODEL_<AGENT> | empty | Optional per-agent model override, e.g. LLM_MODEL_ATLAS |
-| GITHUB_CLIENT | fake | github_app enables the real GitHub App client |
 | WORKSPACE_ROOT | .workspaces | Workflow checkout root |
 | API_VIEWER_TOKENS | empty | Read-only bearer tokens |
 | API_OPERATOR_TOKENS | empty | Viewer plus memory/workspace writes |
 | API_ADMIN_TOKENS | empty | Operator plus audit access |
 | GITHUB_WEBHOOK_SECRET | empty | HMAC verification for issue intake |
+
+For live GitHub App webhooks, expose `POST /webhooks/github` at a public HTTPS URL,
+subscribe the App to the `Issues` event, install it on the repositories to monitor,
+and set `GITHUB_WEBHOOK_SECRET` to the App webhook secret. The endpoint is
+repository-agnostic and handles `action: opened` deliveries.
 
 Provider credentials are optional. For example:
 
