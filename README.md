@@ -159,6 +159,24 @@ Terraform fmt/init/validate for the local Kubernetes stack
 
 `release.yml` publishes API and worker images to GitHub Container Registry on version tags or manual dispatch. Manual dispatch can also deploy to Kubernetes when `deploy=true` and `KUBE_CONFIG` is configured as a repository secret.
 
+## Security hardening
+
+Production-facing controls currently include:
+
+```text
+GitHub webhook HMAC verification with X-Hub-Signature-256 when GITHUB_WEBHOOK_SECRET is set
+1 MiB request body limits on JSON mutation endpoints
+HTTP security headers on API responses
+server read/write/idle timeout limits
+non-root Kubernetes pods for API and worker
+read-only root filesystems for API and worker containers
+dropped Linux capabilities and RuntimeDefault seccomp profiles
+disabled service account token mounting for workloads that do not need Kubernetes API access
+CI secret scan for obvious committed provider tokens
+```
+
+Local development can leave `GITHUB_WEBHOOK_SECRET` empty. Production webhook receivers should always set it.
+
 ## LLM routing
 
 The LLM gateway is provider-neutral. Agents request capabilities such as:

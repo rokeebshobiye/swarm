@@ -132,3 +132,10 @@ variable "github_app_private_key" {
   sensitive   = true
   default     = ""
 }
+
+variable "github_webhook_secret" {
+  description = "GitHub webhook secret used to verify X-Hub-Signature-256."
+  type        = string
+  sensitive   = true
+  default     = ""
+}

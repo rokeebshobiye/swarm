@@ -1,8 +1,14 @@
 package api
 
 import (
+	"crypto/hmac"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
+	"errors"
+	"io"
 	"net/http"
+	"strings"
 
 	"swarm/internal/app"
 	"swarm/internal/orion"
@@ -22,7 +28,7 @@ func NewServer(app *app.App) *Server {
 }
 
 func (s *Server) Handler() http.Handler {
-	return s.mux
+	return securityHeaders(s.mux)
 }
 
 func (s *Server) routes() {
@@ -54,8 +60,18 @@ func (s *Server) health(w http.ResponseWriter, _ *http.Request) {
 }
 
 func (s *Server) githubIssueOpened(w http.ResponseWriter, r *http.Request) {
+	body, err := readLimitedBody(w, r, 1<<20)
+	if err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+		return
+	}
+	if err := verifyGitHubSignature(s.app.Config.GitHubWebhookSecret, r.Header.Get("X-Hub-Signature-256"), body); err != nil {
+		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "invalid webhook signature"})
+		return
+	}
+
 	var event orion.GitHubIssueEvent
-	if err := json.NewDecoder(r.Body).Decode(&event); err != nil {
+	if err := json.Unmarshal(body, &event); err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
 		return
 	}
@@ -143,7 +159,7 @@ type analyzeWorkspaceRequest struct {
 
 func (s *Server) analyzeWorkspace(w http.ResponseWriter, r *http.Request) {
 	var request analyzeWorkspaceRequest
-	if err := json.NewDecoder(r.Body).Decode(&request); err != nil {
+	if err := decodeJSON(w, r, &request); err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
 		return
 	}
@@ -172,7 +188,7 @@ func (s *Server) auditEvents(w http.ResponseWriter, _ *http.Request) {
 
 func (s *Server) putMemory(w http.ResponseWriter, r *http.Request) {
 	var request memory.PutRequest
-	if err := json.NewDecoder(r.Body).Decode(&request); err != nil {
+	if err := decodeJSON(w, r, &request); err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
 		return
 	}
@@ -205,4 +221,51 @@ func writeJSON(w http.ResponseWriter, status int, body any) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(status)
 	_ = json.NewEncoder(w).Encode(body)
+}
+
+func decodeJSON(w http.ResponseWriter, r *http.Request, target any) error {
+	body, err := readLimitedBody(w, r, 1<<20)
+	if err != nil {
+		return err
+	}
+	return json.Unmarshal(body, target)
+}
+
+func readLimitedBody(w http.ResponseWriter, r *http.Request, limit int64) ([]byte, error) {
+	defer r.Body.Close()
+	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, limit))
+	if err != nil {
+		return nil, err
+	}
+	return body, nil
+}
+
+func verifyGitHubSignature(secret string, signatureHeader string, body []byte) error {
+	if strings.TrimSpace(secret) == "" {
+		return nil
+	}
+	const prefix = "sha256="
+	if !strings.HasPrefix(signatureHeader, prefix) {
+		return errors.New("missing sha256 signature")
+	}
+	signature, err := hex.DecodeString(strings.TrimPrefix(signatureHeader, prefix))
+	if err != nil {
+		return err
+	}
+	mac := hmac.New(sha256.New, []byte(secret))
+	_, _ = mac.Write(body)
+	if !hmac.Equal(signature, mac.Sum(nil)) {
+		return errors.New("signature mismatch")
+	}
+	return nil
+}
+
+func securityHeaders(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+		w.Header().Set("X-Frame-Options", "DENY")
+		w.Header().Set("Referrer-Policy", "no-referrer")
+		w.Header().Set("Content-Security-Policy", "default-src 'none'; frame-ancestors 'none'")
+		next.ServeHTTP(w, r)
+	})
 }

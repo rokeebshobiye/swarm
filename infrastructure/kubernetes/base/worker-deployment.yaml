@@ -18,10 +18,24 @@ spec:
         app.kubernetes.io/name: agent-platform
         app.kubernetes.io/component: worker
     spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        fsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
       containers:
         - name: worker
           image: agent-platform-worker:latest
           imagePullPolicy: IfNotPresent
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
           envFrom:
             - configMapRef:
                 name: agent-platform-config
@@ -37,6 +51,10 @@ spec:
           volumeMounts:
             - name: workspaces
               mountPath: /workspaces
+            - name: tmp
+              mountPath: /tmp
       volumes:
         - name: workspaces
+          emptyDir: {}
+        - name: tmp
           emptyDir: {}

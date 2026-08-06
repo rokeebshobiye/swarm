@@ -46,6 +46,7 @@ resource "kubernetes_secret_v1" "secrets" {
     GITHUB_APP_ID              = var.github_app_id
     GITHUB_APP_INSTALLATION_ID = var.github_app_installation_id
     GITHUB_APP_PRIVATE_KEY     = var.github_app_private_key
+    GITHUB_WEBHOOK_SECRET      = var.github_webhook_secret
   }
 }
 

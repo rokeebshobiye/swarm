@@ -27,6 +27,7 @@ type Config struct {
 	GitHubAppPrivateKey     string
 	GitHubAppPrivateKeyFile string
 	GitHubAPIBaseURL        string
+	GitHubWebhookSecret     string
 }
 
 func Load() Config {
@@ -53,6 +54,7 @@ func Load() Config {
 		GitHubAppPrivateKey:     normalizePrivateKey(env("GITHUB_APP_PRIVATE_KEY", "")),
 		GitHubAppPrivateKeyFile: env("GITHUB_APP_PRIVATE_KEY_FILE", ""),
 		GitHubAPIBaseURL:        env("GITHUB_API_BASE_URL", ""),
+		GitHubWebhookSecret:     env("GITHUB_WEBHOOK_SECRET", ""),
 	}
 }
 
