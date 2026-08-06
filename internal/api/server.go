@@ -6,6 +6,7 @@ import (
 
 	"swarm/internal/app"
 	"swarm/internal/orion"
+	"swarm/internal/workspace"
 	"swarm/packages/memory"
 )
 
@@ -37,6 +38,7 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("GET /tasks/{id}/events", s.getTaskEvents)
 	s.mux.HandleFunc("GET /tasks/{id}/runs", s.getTaskRuns)
 	s.mux.HandleFunc("GET /tasks/{id}/artifacts", s.getTaskArtifacts)
+	s.mux.HandleFunc("POST /workspaces/analyze", s.analyzeWorkspace)
 }
 
 func (s *Server) health(w http.ResponseWriter, _ *http.Request) {
@@ -129,6 +131,37 @@ func (s *Server) getTaskArtifacts(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"artifacts": artifacts})
+}
+
+type analyzeWorkspaceRequest struct {
+	WorkflowID string `json:"workflow_id"`
+	Repository string `json:"repository"`
+	Branch     string `json:"branch,omitempty"`
+}
+
+func (s *Server) analyzeWorkspace(w http.ResponseWriter, r *http.Request) {
+	var request analyzeWorkspaceRequest
+	if err := json.NewDecoder(r.Body).Decode(&request); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+		return
+	}
+
+	ws, err := s.app.Workspace.Checkout(r.Context(), workspace.CheckoutRequest{
+		WorkflowID: request.WorkflowID,
+		Repository: request.Repository,
+		Branch:     request.Branch,
+	})
+	if err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+		return
+	}
+
+	analysis, err := workspace.NewAnalyzer().Analyze(r.Context(), ws)
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"workspace": ws, "analysis": analysis})
 }
 
 func (s *Server) auditEvents(w http.ResponseWriter, _ *http.Request) {

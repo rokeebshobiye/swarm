@@ -266,3 +266,21 @@ run bounded commands from workspace root
 ```
 
 Agents should use the workspace engine for repository inspection and modification. Direct filesystem writes outside the workflow workspace are not allowed by this abstraction.
+
+Analyze a repository workspace:
+
+```sh
+curl -X POST http://localhost:8080/workspaces/analyze \
+  -H 'Content-Type: application/json' \
+  -d '{"workflow_id":"wf_local","repository":"/path/to/local/git/repo","branch":"agent/wf_local/change"}'
+```
+
+The analyzer returns:
+
+```text
+file count
+total bytes
+language counts
+directory list
+important file summaries and samples
+```
