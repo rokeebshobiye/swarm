@@ -8,6 +8,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -17,7 +18,9 @@ var (
 )
 
 type Manager struct {
-	root string
+	root    string
+	locksMu sync.Mutex
+	locks   map[string]*sync.Mutex
 }
 
 func NewManager(root string) (*Manager, error) {
@@ -31,11 +34,34 @@ func NewManager(root string) (*Manager, error) {
 	if err := os.MkdirAll(absoluteRoot, 0o755); err != nil {
 		return nil, err
 	}
-	return &Manager{root: absoluteRoot}, nil
+	return &Manager{root: absoluteRoot, locks: map[string]*sync.Mutex{}}, nil
 }
 
 func (m *Manager) Root() string {
 	return m.root
+}
+
+func (m *Manager) WithLock(workflowID string, fn func() error) error {
+	if strings.TrimSpace(workflowID) == "" {
+		return errors.New("workflow_id is required")
+	}
+	lock := m.lockFor(workflowID)
+	lock.Lock()
+	defer lock.Unlock()
+	return fn()
+}
+
+func (m *Manager) lockFor(workflowID string) *sync.Mutex {
+	key := sanitizeName(workflowID)
+	m.locksMu.Lock()
+	defer m.locksMu.Unlock()
+
+	lock, ok := m.locks[key]
+	if !ok {
+		lock = &sync.Mutex{}
+		m.locks[key] = lock
+	}
+	return lock
 }
 
 type CheckoutRequest struct {

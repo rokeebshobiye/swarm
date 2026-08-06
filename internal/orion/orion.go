@@ -26,6 +26,7 @@ type GitHubIssueEvent struct {
 	RepositoryID string `json:"repository_id,omitempty"`
 	Repository   string `json:"repository,omitempty"`
 	Branch       string `json:"branch,omitempty"`
+	BaseRef      string `json:"base_ref,omitempty"`
 	TargetFile   string `json:"target_file,omitempty"`
 	Content      string `json:"content,omitempty"`
 	DocsFile     string `json:"docs_file,omitempty"`
@@ -86,6 +87,10 @@ func (s *Service) HandleGitHubIssueOpened(ctx context.Context, event GitHubIssue
 	if event.Repository != "" {
 		commonInput["repository"] = event.Repository
 		commonInput["workspace_id"] = workflow.ID
+		commonInput["base_ref"] = "origin/HEAD"
+		if event.BaseRef != "" {
+			commonInput["base_ref"] = event.BaseRef
+		}
 	}
 	if event.Branch != "" {
 		commonInput["branch"] = event.Branch

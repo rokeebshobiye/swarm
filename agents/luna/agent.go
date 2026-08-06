@@ -27,7 +27,13 @@ func (a Agent) Execute(ctx context.Context, task agentsdk.Task) (agentsdk.Result
 	repository, _ := task.Input["repository"].(string)
 	branch, _ := task.Input["branch"].(string)
 	if repository != "" && a.WorkspaceManager != nil {
-		return a.executeWithWorkspace(ctx, task, repository, branch)
+		var result agentsdk.Result
+		err := a.WorkspaceManager.WithLock(workspaceID(task), func() error {
+			var executeErr error
+			result, executeErr = a.executeWithWorkspace(ctx, task, repository, branch)
+			return executeErr
+		})
+		return result, err
 	}
 
 	return agentsdk.Result{

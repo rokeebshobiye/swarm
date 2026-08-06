@@ -132,6 +132,34 @@ func TestIssueOpenedCreatesMVPTasksAndWorkerCompletesWorkflow(t *testing.T) {
 	})
 }
 
+func TestIssueOpenedStampsRepositoryWorkspaceCoordinationInput(t *testing.T) {
+	ctx := context.Background()
+	store := memstore.NewMemoryStore()
+	queue := memqueue.NewMemoryQueue(10)
+	orionService := orion.NewService(store, queue)
+
+	result, err := orionService.HandleGitHubIssueOpened(ctx, orion.GitHubIssueEvent{
+		ProjectID:   "project-test",
+		Repository:  "/tmp/repository",
+		BaseRef:     "main",
+		IssueNumber: 43,
+		Title:       "Update repository",
+		Body:        "Coordinate agents through one workspace.",
+	})
+	if err != nil {
+		t.Fatalf("handle issue opened: %v", err)
+	}
+
+	for _, task := range result.Tasks {
+		if task.Input["workspace_id"] != result.Workflow.ID {
+			t.Fatalf("%s workspace_id = %v, want %s", task.Agent, task.Input["workspace_id"], result.Workflow.ID)
+		}
+		if task.Input["base_ref"] != "main" {
+			t.Fatalf("%s base_ref = %v, want main", task.Agent, task.Input["base_ref"])
+		}
+	}
+}
+
 type domainTask struct {
 	allowedTools []string
 	permissions  []string

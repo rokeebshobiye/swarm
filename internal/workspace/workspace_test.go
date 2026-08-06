@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"swarm/internal/workspace"
 )
@@ -106,6 +107,51 @@ func TestWorkspaceCheckoutCanReuseExistingWorkspace(t *testing.T) {
 	}
 	if string(content) != "shared state\n" {
 		t.Fatalf("content = %q, want shared state", content)
+	}
+}
+
+func TestWorkspaceLockSerializesSameWorkflow(t *testing.T) {
+	manager, err := workspace.NewManager(filepath.Join(t.TempDir(), "workspaces"))
+	if err != nil {
+		t.Fatalf("new manager: %v", err)
+	}
+
+	enteredFirst := make(chan struct{})
+	releaseFirst := make(chan struct{})
+	enteredSecond := make(chan struct{})
+	firstDone := make(chan error, 1)
+	secondDone := make(chan error, 1)
+
+	go func() {
+		firstDone <- manager.WithLock("wf_lock", func() error {
+			close(enteredFirst)
+			<-releaseFirst
+			return nil
+		})
+	}()
+
+	<-enteredFirst
+
+	go func() {
+		secondDone <- manager.WithLock("wf_lock", func() error {
+			close(enteredSecond)
+			return nil
+		})
+	}()
+
+	select {
+	case <-enteredSecond:
+		t.Fatal("second lock entered before first lock was released")
+	case <-time.After(25 * time.Millisecond):
+	}
+
+	close(releaseFirst)
+
+	if err := <-firstDone; err != nil {
+		t.Fatalf("first lock: %v", err)
+	}
+	if err := <-secondDone; err != nil {
+		t.Fatalf("second lock: %v", err)
 	}
 }
 

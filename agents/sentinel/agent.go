@@ -26,7 +26,13 @@ func (a Agent) Execute(ctx context.Context, task agentsdk.Task) (agentsdk.Result
 	repository, _ := task.Input["repository"].(string)
 	branch, _ := task.Input["branch"].(string)
 	if repository != "" && a.WorkspaceManager != nil {
-		return a.executeWithWorkspace(ctx, task, repository, branch)
+		var result agentsdk.Result
+		err := a.WorkspaceManager.WithLock(workspaceID(task), func() error {
+			var executeErr error
+			result, executeErr = a.executeWithWorkspace(ctx, task, repository, branch)
+			return executeErr
+		})
+		return result, err
 	}
 
 	return agentsdk.Result{
@@ -44,7 +50,7 @@ func (a Agent) Execute(ctx context.Context, task agentsdk.Task) (agentsdk.Result
 func (a Agent) executeWithWorkspace(ctx context.Context, task agentsdk.Task, repository string, branch string) (agentsdk.Result, error) {
 	baseRef, _ := task.Input["base_ref"].(string)
 	if baseRef == "" {
-		baseRef = "HEAD~1"
+		baseRef = "origin/HEAD"
 	}
 	ws, err := a.WorkspaceManager.Checkout(ctx, workspace.CheckoutRequest{
 		WorkflowID:    workspaceID(task),
@@ -87,6 +93,7 @@ func (a Agent) executeWithWorkspace(ctx context.Context, task agentsdk.Task, rep
 			"decision":    decision,
 			"findings":    findings,
 			"test_output": testOutput,
+			"base_ref":    baseRef,
 		},
 		Artifacts: []agentsdk.Artifact{
 			{
@@ -97,6 +104,7 @@ func (a Agent) executeWithWorkspace(ctx context.Context, task agentsdk.Task, rep
 					"decision": decision,
 					"findings": findings,
 					"diff":     diff,
+					"base_ref": baseRef,
 				},
 			},
 		},

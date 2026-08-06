@@ -32,7 +32,13 @@ func (a Agent) Execute(ctx context.Context, task agentsdk.Task) (agentsdk.Result
 	branch, _ := task.Input["branch"].(string)
 
 	if repository != "" && a.WorkspaceManager != nil {
-		return a.executeWithRepositoryContext(ctx, task, requirement, repository, branch)
+		var result agentsdk.Result
+		err := a.WorkspaceManager.WithLock(workspaceID(task), func() error {
+			var executeErr error
+			result, executeErr = a.executeWithRepositoryContext(ctx, task, requirement, repository, branch)
+			return executeErr
+		})
+		return result, err
 	}
 
 	summary := fmt.Sprintf("Atlas analysed the requirement and produced an MVP implementation plan: %q", requirement)
