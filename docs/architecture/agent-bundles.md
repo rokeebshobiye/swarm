@@ -16,6 +16,9 @@ Platform-wide rules live in `agents/shared/` and are included in every compiled
 prompt. The runtime loader is in `packages/agent-sdk/bundle`; the application
 catalog is assembled by `internal/agents.NewBundleCatalog`.
 
+Repository-specific conventions are discovered during task intake and implementation;
+upstream skill decisions are recorded in [`skill-adoption.md`](skill-adoption.md).
+
 ## Adding a skill
 
 1. Create `agents/<agent>/skills/<skill-name>/SKILL.md`.
