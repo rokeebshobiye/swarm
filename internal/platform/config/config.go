@@ -13,6 +13,7 @@ type Config struct {
 	DatabaseURL             string
 	RedisURL                string
 	LLMProvider             string
+	RunEmbeddedWorker       bool
 	OpenAIAPIKey            string
 	OpenAIBaseURL           string
 	AnthropicAPIKey         string
@@ -38,6 +39,7 @@ func Load() Config {
 		DatabaseURL:             env("DATABASE_URL", "postgres://agent_platform:agent_platform@localhost:5432/agent_platform?sslmode=disable"),
 		RedisURL:                env("REDIS_URL", "redis://localhost:6379/0"),
 		LLMProvider:             env("LLM_PROVIDER", "fake"),
+		RunEmbeddedWorker:       envBool("RUN_EMBEDDED_WORKER", true),
 		OpenAIAPIKey:            env("OPENAI_API_KEY", ""),
 		OpenAIBaseURL:           env("OPENAI_BASE_URL", ""),
 		AnthropicAPIKey:         env("ANTHROPIC_API_KEY", ""),
@@ -64,4 +66,18 @@ func env(key, fallback string) string {
 		return fallback
 	}
 	return value
+}
+
+func envBool(key string, fallback bool) bool {
+	value := strings.ToLower(strings.TrimSpace(os.Getenv(key)))
+	switch value {
+	case "":
+		return fallback
+	case "1", "true", "yes", "y", "on":
+		return true
+	case "0", "false", "no", "n", "off":
+		return false
+	default:
+		return fallback
+	}
 }

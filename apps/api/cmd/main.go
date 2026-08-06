@@ -32,16 +32,18 @@ func main() {
 		ReadHeaderTimeout: 5 * time.Second,
 	}
 
-	go func() {
-		if err := application.Worker.Run(ctx); err != nil {
-			application.Logger.Error("worker stopped", "error", err)
-		}
-	}()
-	go func() {
-		if err := application.Scheduler.Run(ctx); err != nil {
-			application.Logger.Error("scheduler stopped", "error", err)
-		}
-	}()
+	if cfg.RunEmbeddedWorker {
+		go func() {
+			if err := application.Worker.Run(ctx); err != nil {
+				application.Logger.Error("worker stopped", "error", err)
+			}
+		}()
+		go func() {
+			if err := application.Scheduler.Run(ctx); err != nil {
+				application.Logger.Error("scheduler stopped", "error", err)
+			}
+		}()
+	}
 
 	go func() {
 		log.Printf("api service listening on %s", server.Addr)

@@ -86,6 +86,39 @@ PORT=:8080 \
 go run ./apps/api/cmd
 ```
 
+## Kubernetes deployment
+
+Base Kubernetes manifests live in:
+
+```text
+infrastructure/kubernetes/base
+```
+
+Render them with:
+
+```sh
+kubectl kustomize infrastructure/kubernetes/base
+```
+
+Apply them with:
+
+```sh
+kubectl apply -k infrastructure/kubernetes/base
+```
+
+The base deployment includes:
+
+```text
+agent-platform-api Deployment and Service
+agent-platform-worker Deployment
+Postgres pgvector StatefulSet and headless Service
+Redis Deployment and Service
+ConfigMap for non-secret runtime config
+Secret example for database, Redis, GitHub, and LLM credentials
+```
+
+Kubernetes sets `RUN_EMBEDDED_WORKER=false` for API pods, so API and worker workloads scale independently. The local API default remains `RUN_EMBEDDED_WORKER=true` for the MVP vertical slice. The Postgres StatefulSet mounts `infrastructure/kubernetes/base/000001_core.sql` into `/docker-entrypoint-initdb.d` for fresh database initialization; keep that file synchronized with `database/migrations/000001_core.sql` until a dedicated migration runner is added.
+
 ## LLM routing
 
 The LLM gateway is provider-neutral. Agents request capabilities such as:
