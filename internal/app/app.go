@@ -20,6 +20,11 @@ import (
 	memqueue "swarm/internal/platform/queue"
 	memstore "swarm/internal/platform/store"
 	"swarm/internal/runtime"
+	"swarm/packages/llm"
+	"swarm/packages/llm/claude"
+	"swarm/packages/llm/fake"
+	"swarm/packages/llm/gemini"
+	"swarm/packages/llm/openai"
 )
 
 type App struct {
@@ -27,6 +32,8 @@ type App struct {
 	Queue   domain.Queue
 	Orion   *orion.Service
 	Worker  *runtime.Worker
+	LLM     *llm.Router
+	Config  config.Config
 	Logger  *slog.Logger
 	closers []io.Closer
 }
@@ -53,12 +60,15 @@ func New(ctx context.Context, cfg config.Config) (*App, error) {
 		forgeagent.Agent{},
 		hermesagent.Agent{},
 	)
+	llmRouter := buildLLMRouter(cfg)
 
 	return &App{
 		Store:   store,
 		Queue:   queue,
 		Orion:   orion.NewService(store, queue),
 		Worker:  runtime.NewWorker(store, queue, registry, logger, "worker-local"),
+		LLM:     llmRouter,
+		Config:  cfg,
 		Logger:  logger,
 		closers: compactClosers(storeCloser, queueCloser),
 	}, nil
@@ -101,6 +111,60 @@ func buildQueue(ctx context.Context, cfg config.Config) (domain.Queue, io.Closer
 		return queue, queue, nil
 	default:
 		return nil, nil, fmt.Errorf("unsupported QUEUE_DRIVER %q", cfg.QueueDriver)
+	}
+}
+
+func buildLLMRouter(cfg config.Config) *llm.Router {
+	defaultProvider := cfg.LLMProvider
+	if defaultProvider == "" {
+		defaultProvider = "fake"
+	}
+
+	return llm.NewRouter(
+		[]llm.Provider{
+			fake.Provider{NameValue: "fake"},
+			openai.Provider{},
+			claude.Provider{},
+			gemini.Provider{},
+		},
+		map[llm.Capability][]llm.ModelRoute{
+			llm.CapabilityArchitectureReasoning: {
+				{Provider: defaultProvider, Model: modelFor(defaultProvider, "planner")},
+				{Provider: "fake", Model: "fake-planner"},
+			},
+			llm.CapabilityCodeGeneration: {
+				{Provider: defaultProvider, Model: modelFor(defaultProvider, "coder")},
+				{Provider: "fake", Model: "fake-coder"},
+			},
+			llm.CapabilityCodeReview: {
+				{Provider: defaultProvider, Model: modelFor(defaultProvider, "reviewer")},
+				{Provider: "fake", Model: "fake-reviewer"},
+			},
+			llm.CapabilityDocumentation: {
+				{Provider: defaultProvider, Model: modelFor(defaultProvider, "documenter")},
+				{Provider: "fake", Model: "fake-documenter"},
+			},
+			llm.CapabilityEmbedding: {
+				{Provider: defaultProvider, Model: modelFor(defaultProvider, "embedding")},
+				{Provider: "fake", Model: "fake-embedding"},
+			},
+		},
+	)
+}
+
+func modelFor(provider string, capability string) string {
+	switch provider {
+	case "openai":
+		if capability == "embedding" {
+			return "text-embedding-3-small"
+		}
+		return "gpt-5"
+	case "anthropic":
+		return "claude-sonnet"
+	case "google":
+		return "gemini-pro"
+	default:
+		return "fake-" + capability
 	}
 }
 

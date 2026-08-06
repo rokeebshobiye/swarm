@@ -7,3 +7,96 @@ A Go monorepo for orchestrating and operating specialized AI agents.
 - `orion`: AI orchestration, workflows, scheduling, and dispatch
 - `api`: Management API for agents, tasks, projects, and users
 - `worker`: Background job processing and queue consumption
+
+## MVP workflow
+
+The current vertical slice turns a mock GitHub issue event into a full MVP agent workflow:
+
+```text
+Atlas
+→ Nova + Luna
+→ Sentinel
+→ Forge + Hermes
+```
+
+Orion is the only coordinator. Agents execute assigned structured tasks and return structured results.
+
+## Local development
+
+Run tests:
+
+```sh
+go test ./...
+```
+
+Run the API with in-memory storage and queueing:
+
+```sh
+PORT=:8080 go run ./apps/api/cmd
+```
+
+Create a mock issue workflow:
+
+```sh
+curl -X POST http://localhost:8080/mock/github/issues/opened \
+  -H 'Content-Type: application/json' \
+  -d '{"project_id":"proj_local","issue_number":1,"title":"Add billing webhook handler","body":"Validate signatures and process events idempotently."}'
+```
+
+Check health:
+
+```sh
+curl http://localhost:8080/healthz
+```
+
+## Durable local backend
+
+Docker Compose runs Postgres with pgvector and Redis:
+
+```sh
+docker compose up -d postgres redis
+```
+
+The host ports intentionally avoid common local conflicts:
+
+```text
+Postgres: localhost:15432
+Redis:    localhost:16379
+```
+
+Run the API against durable backends:
+
+```sh
+STORE_DRIVER=postgres \
+QUEUE_DRIVER=redis \
+DATABASE_URL='postgres://agent_platform:agent_platform@localhost:15432/agent_platform?sslmode=disable' \
+REDIS_URL='redis://localhost:16379/0' \
+PORT=:8080 \
+go run ./apps/api/cmd
+```
+
+## LLM routing
+
+The LLM gateway is provider-neutral. Agents request capabilities such as:
+
+```text
+architecture_reasoning
+code_generation
+code_review
+documentation
+embedding
+```
+
+The default provider is deterministic `fake`, so the MVP runs without external API keys:
+
+```sh
+LLM_PROVIDER=fake
+```
+
+Provider adapter boundaries exist for:
+
+- OpenAI
+- Anthropic Claude
+- Google Gemini
+
+Real provider calls are intentionally not enabled until prompt contracts, structured outputs, and secret handling are finalized.

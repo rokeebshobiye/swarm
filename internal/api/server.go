@@ -31,7 +31,12 @@ func (s *Server) routes() {
 }
 
 func (s *Server) health(w http.ResponseWriter, _ *http.Request) {
-	writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
+	writeJSON(w, http.StatusOK, map[string]string{
+		"status":       "ok",
+		"store_driver": s.app.Config.StoreDriver,
+		"queue_driver": s.app.Config.QueueDriver,
+		"llm_provider": s.app.Config.LLMProvider,
+	})
 }
 
 func (s *Server) githubIssueOpened(w http.ResponseWriter, r *http.Request) {
