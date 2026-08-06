@@ -22,21 +22,24 @@ func NewService(store domain.Store, queue domain.Queue) *Service {
 }
 
 type GitHubIssueEvent struct {
-	ProjectID    string `json:"project_id"`
-	RepositoryID string `json:"repository_id,omitempty"`
-	Repository   string `json:"repository,omitempty"`
-	Branch       string `json:"branch,omitempty"`
-	BaseRef      string `json:"base_ref,omitempty"`
-	TargetFile   string `json:"target_file,omitempty"`
-	Content      string `json:"content,omitempty"`
-	DocsFile     string `json:"docs_file,omitempty"`
-	DocsContent  string `json:"docs_content,omitempty"`
-	UIFile       string `json:"ui_file,omitempty"`
-	UIContent    string `json:"ui_content,omitempty"`
-	IssueNumber  int    `json:"issue_number"`
-	Title        string `json:"title"`
-	Body         string `json:"body"`
-	URL          string `json:"url,omitempty"`
+	ProjectID          string `json:"project_id"`
+	RepositoryID       string `json:"repository_id,omitempty"`
+	Repository         string `json:"repository,omitempty"`
+	RepositoryFullName string `json:"repository_full_name,omitempty"`
+	GitHubOwner        string `json:"github_owner,omitempty"`
+	GitHubRepository   string `json:"github_repository,omitempty"`
+	Branch             string `json:"branch,omitempty"`
+	BaseRef            string `json:"base_ref,omitempty"`
+	TargetFile         string `json:"target_file,omitempty"`
+	Content            string `json:"content,omitempty"`
+	DocsFile           string `json:"docs_file,omitempty"`
+	DocsContent        string `json:"docs_content,omitempty"`
+	UIFile             string `json:"ui_file,omitempty"`
+	UIContent          string `json:"ui_content,omitempty"`
+	IssueNumber        int    `json:"issue_number"`
+	Title              string `json:"title"`
+	Body               string `json:"body"`
+	URL                string `json:"url,omitempty"`
 }
 
 type IntakeResult struct {
@@ -91,6 +94,15 @@ func (s *Service) HandleGitHubIssueOpened(ctx context.Context, event GitHubIssue
 		if event.BaseRef != "" {
 			commonInput["base_ref"] = event.BaseRef
 		}
+	}
+	if event.RepositoryFullName != "" {
+		commonInput["repository_full_name"] = event.RepositoryFullName
+	}
+	if event.GitHubOwner != "" {
+		commonInput["github_owner"] = event.GitHubOwner
+	}
+	if event.GitHubRepository != "" {
+		commonInput["github_repository"] = event.GitHubRepository
 	}
 	if event.Branch != "" {
 		commonInput["branch"] = event.Branch

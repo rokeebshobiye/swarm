@@ -3,15 +3,19 @@ package nova
 import (
 	"context"
 	"fmt"
+	"net/url"
 	"strings"
 
+	"swarm/internal/tools"
 	"swarm/internal/workspace"
 	agentsdk "swarm/packages/agent-sdk"
+	githubclient "swarm/packages/github-client"
 )
 
 // Agent represents the Nova backend engineering agent.
 type Agent struct {
 	WorkspaceManager *workspace.Manager
+	ToolGateway      *tools.Gateway
 }
 
 func (Agent) Name() string {
@@ -86,32 +90,179 @@ func (a Agent) executeWithWorkspace(ctx context.Context, task agentsdk.Task, rep
 	}
 	commitSHA = strings.TrimSpace(commitSHA)
 
-	return agentsdk.Result{
-		TaskID:  task.ID,
-		Agent:   "nova",
-		Status:  "succeeded",
-		Summary: fmt.Sprintf("Nova updated %s and committed workspace changes.", targetFile),
-		Outputs: map[string]any{
-			"workspace": map[string]any{
-				"path":   ws.Path,
-				"branch": ws.Branch,
-			},
-			"changed_file": targetFile,
-			"commit_sha":   commitSHA,
-			"test_output":  testOutput,
+	outputs := map[string]any{
+		"workspace": map[string]any{
+			"path":   ws.Path,
+			"branch": ws.Branch,
 		},
-		Artifacts: []agentsdk.Artifact{
-			{
-				Type: "implementation_diff",
-				Name: "nova.diff",
-				URI:  "memory://nova-diff/" + task.ID,
+		"changed_file": targetFile,
+		"commit_sha":   commitSHA,
+		"test_output":  testOutput,
+	}
+	artifacts := []agentsdk.Artifact{
+		{
+			Type: "implementation_diff",
+			Name: "nova.diff",
+			URI:  "memory://nova-diff/" + task.ID,
+			Data: map[string]any{
+				"diff":       diff,
+				"commit_sha": commitSHA,
+			},
+		},
+	}
+
+	if a.ToolGateway != nil {
+		pr, published, err := a.publishPullRequest(ctx, task, targetFile, content)
+		if err != nil {
+			return agentsdk.Result{}, err
+		}
+		if published {
+			outputs["pull_request"] = pr
+			artifacts = append(artifacts, agentsdk.Artifact{
+				Type: "pull_request",
+				Name: "nova-pr.json",
+				URI:  "github://pull-request/" + task.ID,
 				Data: map[string]any{
-					"diff":       diff,
-					"commit_sha": commitSHA,
+					"number": pr.Number,
+					"url":    pr.URL,
+					"head":   pr.Head,
+					"base":   pr.Base,
 				},
-			},
-		},
+			})
+		}
+	}
+
+	return agentsdk.Result{
+		TaskID:    task.ID,
+		Agent:     "nova",
+		Status:    "succeeded",
+		Summary:   fmt.Sprintf("Nova updated %s and committed workspace changes.", targetFile),
+		Outputs:   outputs,
+		Artifacts: artifacts,
 	}, nil
+}
+
+func (a Agent) publishPullRequest(ctx context.Context, task agentsdk.Task, targetFile string, content string) (githubclient.PullRequest, bool, error) {
+	repository, ok := repositoryRef(task)
+	if !ok {
+		return githubclient.PullRequest{}, false, nil
+	}
+	branch, _ := task.Input["branch"].(string)
+	if branch == "" {
+		branch = "agent/" + task.WorkflowID + "/nova"
+	}
+	base, _ := task.Input["base_branch"].(string)
+	if base == "" {
+		base, _ = task.Input["base_ref"].(string)
+	}
+	if base == "" || strings.HasPrefix(base, "origin/") {
+		base = "main"
+	}
+
+	invocation := tools.InvocationContext{
+		WorkflowID:   task.WorkflowID,
+		TaskID:       task.ID,
+		Agent:        task.Agent,
+		AllowedTools: allowedTools(task.AllowedTools),
+	}
+	if _, err := a.ToolGateway.CreateBranch(ctx, invocation, githubclient.CreateBranchRequest{
+		Repository: repository,
+		BaseBranch: base,
+		NewBranch:  branch,
+	}); err != nil {
+		return githubclient.PullRequest{}, false, err
+	}
+	if _, err := a.ToolGateway.CreateCommit(ctx, invocation, githubclient.CreateCommitRequest{
+		Repository: repository,
+		Branch:     branch,
+		Message:    "Nova implementation",
+		Files: []githubclient.CommitFile{
+			{Path: targetFile, Content: content},
+		},
+	}); err != nil {
+		return githubclient.PullRequest{}, false, err
+	}
+	pr, err := a.ToolGateway.CreatePullRequest(ctx, invocation, githubclient.CreatePullRequestRequest{
+		Repository: repository,
+		Title:      pullRequestTitle(task),
+		Body:       pullRequestBody(task),
+		Head:       branch,
+		Base:       base,
+	})
+	if err != nil {
+		return githubclient.PullRequest{}, false, err
+	}
+	return pr, true, nil
+}
+
+func repositoryRef(task agentsdk.Task) (githubclient.RepositoryRef, bool) {
+	owner, _ := task.Input["github_owner"].(string)
+	name, _ := task.Input["github_repository"].(string)
+	if owner != "" && name != "" {
+		return githubclient.RepositoryRef{Owner: owner, Name: name}, true
+	}
+	fullName, _ := task.Input["repository_full_name"].(string)
+	if fullName != "" {
+		parts := strings.Split(strings.Trim(fullName, "/"), "/")
+		if len(parts) == 2 && parts[0] != "" && parts[1] != "" {
+			return githubclient.RepositoryRef{Owner: parts[0], Name: strings.TrimSuffix(parts[1], ".git")}, true
+		}
+	}
+	repository, _ := task.Input["repository"].(string)
+	if parsed, err := url.Parse(repository); err == nil && strings.Contains(parsed.Host, "github.com") {
+		parts := strings.Split(strings.Trim(parsed.Path, "/"), "/")
+		if len(parts) >= 2 {
+			return githubclient.RepositoryRef{Owner: parts[0], Name: strings.TrimSuffix(parts[1], ".git")}, true
+		}
+	}
+	if strings.HasPrefix(repository, "git@github.com:") {
+		fullName := strings.TrimPrefix(repository, "git@github.com:")
+		parts := strings.Split(strings.Trim(fullName, "/"), "/")
+		if len(parts) == 2 {
+			return githubclient.RepositoryRef{Owner: parts[0], Name: strings.TrimSuffix(parts[1], ".git")}, true
+		}
+	}
+	return githubclient.RepositoryRef{}, false
+}
+
+func allowedTools(values []string) []tools.ToolName {
+	result := make([]tools.ToolName, 0, len(values))
+	for _, value := range values {
+		result = append(result, tools.ToolName(value))
+	}
+	return result
+}
+
+func pullRequestTitle(task agentsdk.Task) string {
+	title, _ := task.Input["pr_title"].(string)
+	if title != "" {
+		return title
+	}
+	issueNumber, _ := task.Input["issue_number"].(float64)
+	if issueNumber > 0 {
+		return fmt.Sprintf("Implement issue #%.0f", issueNumber)
+	}
+	if issueNumber, ok := task.Input["issue_number"].(int); ok && issueNumber > 0 {
+		return fmt.Sprintf("Implement issue #%d", issueNumber)
+	}
+	return "Nova implementation"
+}
+
+func pullRequestBody(task agentsdk.Task) string {
+	body, _ := task.Input["pr_body"].(string)
+	if body != "" {
+		return body
+	}
+	requirement, _ := task.Input["requirement"].(string)
+	issueURL, _ := task.Input["issue_url"].(string)
+	lines := []string{"Automated implementation prepared by Nova.", ""}
+	if strings.TrimSpace(requirement) != "" {
+		lines = append(lines, "Requirement:", "", requirement, "")
+	}
+	if issueURL != "" {
+		lines = append(lines, "Source issue: "+issueURL)
+	}
+	return strings.Join(lines, "\n")
 }
 
 func workspaceID(task agentsdk.Task) string {

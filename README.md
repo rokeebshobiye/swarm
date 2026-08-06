@@ -309,6 +309,8 @@ Nova can perform a deterministic MVP repository edit when task input includes re
 
 Nova writes inside a workflow-scoped workspace, captures a diff artifact, runs `go test ./...` when a `go.mod` file is present, and commits the workspace changes.
 
+When Nova receives GitHub repository identity (`repository_full_name`, or `github_owner` plus `github_repository`, or a parseable GitHub clone URL) and its task allows `github.create_branch`, `github.create_commit`, and `github.open_pr`, it publishes the change through the Tool Gateway. The MVP uses the fake GitHub client, so branch, commit, and pull request operations are audited without requiring real GitHub credentials. Successful publishing adds a `pull_request` output and artifact.
+
 Sentinel can perform a deterministic MVP review when task input includes repository context:
 
 ```json

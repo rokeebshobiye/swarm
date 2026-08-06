@@ -139,12 +139,13 @@ func TestIssueOpenedStampsRepositoryWorkspaceCoordinationInput(t *testing.T) {
 	orionService := orion.NewService(store, queue)
 
 	result, err := orionService.HandleGitHubIssueOpened(ctx, orion.GitHubIssueEvent{
-		ProjectID:   "project-test",
-		Repository:  "/tmp/repository",
-		BaseRef:     "main",
-		IssueNumber: 43,
-		Title:       "Update repository",
-		Body:        "Coordinate agents through one workspace.",
+		ProjectID:          "project-test",
+		Repository:         "/tmp/repository",
+		RepositoryFullName: "stacklab/swarm",
+		BaseRef:            "main",
+		IssueNumber:        43,
+		Title:              "Update repository",
+		Body:               "Coordinate agents through one workspace.",
 	})
 	if err != nil {
 		t.Fatalf("handle issue opened: %v", err)
@@ -156,6 +157,9 @@ func TestIssueOpenedStampsRepositoryWorkspaceCoordinationInput(t *testing.T) {
 		}
 		if task.Input["base_ref"] != "main" {
 			t.Fatalf("%s base_ref = %v, want main", task.Agent, task.Input["base_ref"])
+		}
+		if task.Input["repository_full_name"] != "stacklab/swarm" {
+			t.Fatalf("%s repository_full_name = %v, want stacklab/swarm", task.Agent, task.Input["repository_full_name"])
 		}
 	}
 }
