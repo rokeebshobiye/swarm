@@ -13,6 +13,8 @@ type Config struct {
 	DatabaseURL             string
 	RedisURL                string
 	LLMProvider             string
+	LLMModel                string
+	AgentModels             map[string]string
 	RunEmbeddedWorker       bool
 	APIAdminTokens          []string
 	APIOperatorTokens       []string
@@ -43,6 +45,8 @@ func Load() Config {
 		DatabaseURL:             env("DATABASE_URL", "postgres://agent_platform:agent_platform@localhost:5432/agent_platform?sslmode=disable"),
 		RedisURL:                env("REDIS_URL", "redis://localhost:6379/0"),
 		LLMProvider:             env("LLM_PROVIDER", "fake"),
+		LLMModel:                env("LLM_MODEL", ""),
+		AgentModels:             loadAgentModels(),
 		RunEmbeddedWorker:       envBool("RUN_EMBEDDED_WORKER", true),
 		APIAdminTokens:          envList("API_ADMIN_TOKENS"),
 		APIOperatorTokens:       envList("API_OPERATOR_TOKENS"),
@@ -62,6 +66,17 @@ func Load() Config {
 		GitHubAPIBaseURL:        env("GITHUB_API_BASE_URL", ""),
 		GitHubWebhookSecret:     env("GITHUB_WEBHOOK_SECRET", ""),
 	}
+}
+
+func loadAgentModels() map[string]string {
+	models := make(map[string]string)
+	for _, agent := range []string{"atlas", "nova", "sentinel", "hermes", "luna", "forge", "orion"} {
+		key := "LLM_MODEL_" + strings.ToUpper(agent)
+		if model := strings.TrimSpace(os.Getenv(key)); model != "" {
+			models[agent] = model
+		}
+	}
+	return models
 }
 
 func normalizePrivateKey(value string) string {

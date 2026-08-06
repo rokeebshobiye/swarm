@@ -272,6 +272,11 @@ The default provider is deterministic `fake`, so the MVP runs without external A
 LLM_PROVIDER=fake
 ```
 
+Each agent uses a provider-specific default model. Set `LLM_MODEL_<AGENT>` to
+override a model for one agent, for example `LLM_MODEL_ATLAS` or
+`LLM_MODEL_NOVA`. `LLM_MODEL` is an optional shared fallback for agents without a
+per-agent override. Embedding routes keep their provider-specific embedding model.
+
 Provider adapters exist for:
 
 - OpenAI
@@ -283,6 +288,8 @@ Real provider calls are enabled by selecting the provider and setting its API ke
 ```text
 LLM_PROVIDER=openai
 OPENAI_API_KEY=...
+LLM_MODEL_ATLAS=gpt-5-mini
+LLM_MODEL_NOVA=gpt-5-mini
 
 LLM_PROVIDER=anthropic
 ANTHROPIC_API_KEY=...

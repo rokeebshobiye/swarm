@@ -122,6 +122,8 @@ environment variables take precedence.
 | REDIS_URL | local Redis URL | Redis queue |
 | RUN_EMBEDDED_WORKER | true | Embed worker and retry scheduler in API |
 | LLM_PROVIDER | fake | openai, anthropic, or google are available |
+| LLM_MODEL | empty | Shared fallback model for agents without a per-agent override |
+| LLM_MODEL_<AGENT> | empty | Optional per-agent model override, e.g. LLM_MODEL_ATLAS |
 | GITHUB_CLIENT | fake | github_app enables the real GitHub App client |
 | WORKSPACE_ROOT | .workspaces | Workflow checkout root |
 | API_VIEWER_TOKENS | empty | Read-only bearer tokens |

@@ -6,6 +6,7 @@ import (
 	"io"
 	"log/slog"
 	"os"
+	"strings"
 	"time"
 
 	atlasagent "swarm/agents/atlas"
@@ -219,30 +220,43 @@ func buildLLMRouter(cfg config.Config) *llm.Router {
 		},
 		map[llm.Capability][]llm.ModelRoute{
 			llm.CapabilityArchitectureReasoning: {
-				{Provider: defaultProvider, Model: modelFor(defaultProvider, "planner")},
+				{Provider: defaultProvider, Model: modelFor(defaultProvider, "planner", configuredAgentModel(cfg, "atlas"))},
 				{Provider: "fake", Model: "fake-planner"},
 			},
 			llm.CapabilityCodeGeneration: {
-				{Provider: defaultProvider, Model: modelFor(defaultProvider, "coder")},
+				{Provider: defaultProvider, Model: modelFor(defaultProvider, "coder", configuredAgentModel(cfg, "nova"))},
 				{Provider: "fake", Model: "fake-coder"},
 			},
 			llm.CapabilityCodeReview: {
-				{Provider: defaultProvider, Model: modelFor(defaultProvider, "reviewer")},
+				{Provider: defaultProvider, Model: modelFor(defaultProvider, "reviewer", configuredAgentModel(cfg, "sentinel"))},
 				{Provider: "fake", Model: "fake-reviewer"},
 			},
 			llm.CapabilityDocumentation: {
-				{Provider: defaultProvider, Model: modelFor(defaultProvider, "documenter")},
+				{Provider: defaultProvider, Model: modelFor(defaultProvider, "documenter", configuredAgentModel(cfg, "hermes"))},
 				{Provider: "fake", Model: "fake-documenter"},
 			},
 			llm.CapabilityEmbedding: {
-				{Provider: defaultProvider, Model: modelFor(defaultProvider, "embedding")},
+				{Provider: defaultProvider, Model: modelFor(defaultProvider, "embedding", cfg.LLMModel)},
 				{Provider: "fake", Model: "fake-embedding"},
 			},
 		},
 	)
 }
 
-func modelFor(provider string, capability string) string {
+func configuredAgentModel(cfg config.Config, agent string) string {
+	if model := strings.TrimSpace(cfg.AgentModels[agent]); model != "" {
+		return model
+	}
+	return cfg.LLMModel
+}
+
+func modelFor(provider string, capability string, override string) string {
+	if capability != "embedding" {
+		if override = strings.TrimSpace(override); override != "" {
+			return override
+		}
+	}
+
 	switch provider {
 	case "openai":
 		if capability == "embedding" {
