@@ -12,6 +12,7 @@ type Config struct {
 }
 
 func Load() Config {
+	_ = LoadDotEnv(".env")
 	return Config{
 		Port:        env("PORT", ":8080"),
 		StoreDriver: env("STORE_DRIVER", "memory"),

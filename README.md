@@ -23,6 +23,12 @@ Orion is the only coordinator. Agents execute assigned structured tasks and retu
 
 ## Local development
 
+Copy the example environment file:
+
+```sh
+cp .env.example .env
+```
+
 Run tests:
 
 ```sh
@@ -32,6 +38,9 @@ go test ./...
 Run the API with in-memory storage and queueing:
 
 ```sh
+STORE_DRIVER=memory \
+QUEUE_DRIVER=memory \
+LLM_PROVIDER=fake \
 PORT=:8080 go run ./apps/api/cmd
 ```
 
@@ -56,6 +65,8 @@ Docker Compose runs Postgres with pgvector and Redis:
 ```sh
 docker compose up -d postgres redis
 ```
+
+Compose reads local values from `.env`. Keep secrets in `.env`; commit only `.env.example`.
 
 The host ports intentionally avoid common local conflicts:
 

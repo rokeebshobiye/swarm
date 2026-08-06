@@ -4,13 +4,14 @@ services:
       context: .
       dockerfile: infrastructure/docker/Dockerfile.api
     environment:
-      PORT: ":8080"
-      STORE_DRIVER: postgres
-      QUEUE_DRIVER: redis
-      DATABASE_URL: postgres://agent_platform:agent_platform@postgres:5432/agent_platform?sslmode=disable
-      REDIS_URL: redis://redis:6379/0
+      PORT: ${PORT:-:8080}
+      STORE_DRIVER: ${STORE_DRIVER:-postgres}
+      QUEUE_DRIVER: ${QUEUE_DRIVER:-redis}
+      DATABASE_URL: ${DATABASE_URL:-postgres://agent_platform:agent_platform@postgres:5432/agent_platform?sslmode=disable}
+      REDIS_URL: ${REDIS_URL:-redis://redis:6379/0}
+      LLM_PROVIDER: ${LLM_PROVIDER:-fake}
     ports:
-      - "8080:8080"
+      - "${API_HOST_PORT:-8080}:8080"
     depends_on:
       - postgres
       - redis
@@ -18,11 +19,11 @@ services:
   postgres:
     image: pgvector/pgvector:pg16
     environment:
-      POSTGRES_DB: agent_platform
-      POSTGRES_USER: agent_platform
-      POSTGRES_PASSWORD: agent_platform
+      POSTGRES_DB: ${POSTGRES_DB:-agent_platform}
+      POSTGRES_USER: ${POSTGRES_USER:-agent_platform}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-agent_platform}
     ports:
-      - "15432:5432"
+      - "${POSTGRES_HOST_PORT:-15432}:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
       - ./database/migrations/000001_core.sql:/docker-entrypoint-initdb.d/000001_core.sql:ro
@@ -30,7 +31,7 @@ services:
   redis:
     image: redis:7-alpine
     ports:
-      - "16379:6379"
+      - "${REDIS_HOST_PORT:-16379}:6379"
 
 volumes:
   postgres_data:
