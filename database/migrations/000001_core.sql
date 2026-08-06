@@ -1,5 +1,5 @@
 CREATE TABLE IF NOT EXISTS projects (
-    id UUID PRIMARY KEY,
+    id TEXT PRIMARY KEY,
     name TEXT NOT NULL,
     slug TEXT NOT NULL UNIQUE,
     created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
@@ -7,8 +7,8 @@ CREATE TABLE IF NOT EXISTS projects (
 );
 
 CREATE TABLE IF NOT EXISTS repositories (
-    id UUID PRIMARY KEY,
-    project_id UUID NOT NULL REFERENCES projects(id),
+    id TEXT PRIMARY KEY,
+    project_id TEXT NOT NULL REFERENCES projects(id),
     provider TEXT NOT NULL,
     owner TEXT NOT NULL,
     name TEXT NOT NULL,
@@ -21,9 +21,9 @@ CREATE TABLE IF NOT EXISTS repositories (
 );
 
 CREATE TABLE IF NOT EXISTS workflows (
-    id UUID PRIMARY KEY,
-    project_id UUID NOT NULL,
-    repository_id UUID,
+    id TEXT PRIMARY KEY,
+    project_id TEXT NOT NULL,
+    repository_id TEXT,
     type TEXT NOT NULL,
     status TEXT NOT NULL,
     current_state TEXT NOT NULL,
@@ -33,12 +33,13 @@ CREATE TABLE IF NOT EXISTS workflows (
 );
 
 CREATE TABLE IF NOT EXISTS tasks (
-    id UUID PRIMARY KEY,
-    workflow_id UUID NOT NULL,
-    project_id UUID NOT NULL,
-    repository_id UUID,
+    id TEXT PRIMARY KEY,
+    workflow_id TEXT NOT NULL,
+    project_id TEXT NOT NULL,
+    repository_id TEXT,
     assigned_agent TEXT NOT NULL,
     task_type TEXT NOT NULL,
+    title TEXT NOT NULL DEFAULT '',
     status TEXT NOT NULL,
     priority TEXT NOT NULL DEFAULT 'normal',
     input JSONB NOT NULL,
@@ -55,17 +56,17 @@ CREATE TABLE IF NOT EXISTS tasks (
 );
 
 CREATE TABLE IF NOT EXISTS task_dependencies (
-    task_id UUID NOT NULL,
-    depends_on_task_id UUID NOT NULL,
+    task_id TEXT NOT NULL,
+    depends_on_task_id TEXT NOT NULL,
     PRIMARY KEY (task_id, depends_on_task_id)
 );
 
 CREATE TABLE IF NOT EXISTS events (
-    id UUID PRIMARY KEY,
-    project_id UUID,
-    repository_id UUID,
-    workflow_id UUID,
-    task_id UUID,
+    id TEXT PRIMARY KEY,
+    project_id TEXT,
+    repository_id TEXT,
+    workflow_id TEXT,
+    task_id TEXT,
     type TEXT NOT NULL,
     source TEXT NOT NULL,
     payload JSONB NOT NULL,
@@ -73,11 +74,11 @@ CREATE TABLE IF NOT EXISTS events (
 );
 
 CREATE TABLE IF NOT EXISTS artifacts (
-    id UUID PRIMARY KEY,
-    project_id UUID NOT NULL,
-    repository_id UUID,
-    workflow_id UUID,
-    task_id UUID,
+    id TEXT PRIMARY KEY,
+    project_id TEXT NOT NULL,
+    repository_id TEXT,
+    workflow_id TEXT,
+    task_id TEXT,
     type TEXT NOT NULL,
     name TEXT NOT NULL,
     uri TEXT NOT NULL,
@@ -86,8 +87,8 @@ CREATE TABLE IF NOT EXISTS artifacts (
 );
 
 CREATE TABLE IF NOT EXISTS agent_runs (
-    id UUID PRIMARY KEY,
-    task_id UUID NOT NULL,
+    id TEXT PRIMARY KEY,
+    task_id TEXT NOT NULL,
     agent_name TEXT NOT NULL,
     status TEXT NOT NULL,
     started_at TIMESTAMPTZ NOT NULL DEFAULT now(),
@@ -101,8 +102,8 @@ CREATE TABLE IF NOT EXISTS agent_runs (
 );
 
 CREATE TABLE IF NOT EXISTS tool_invocations (
-    id UUID PRIMARY KEY,
-    agent_run_id UUID NOT NULL,
+    id TEXT PRIMARY KEY,
+    agent_run_id TEXT NOT NULL,
     tool_name TEXT NOT NULL,
     input JSONB NOT NULL,
     output JSONB,
@@ -111,4 +112,3 @@ CREATE TABLE IF NOT EXISTS tool_invocations (
     completed_at TIMESTAMPTZ,
     error JSONB
 );
-

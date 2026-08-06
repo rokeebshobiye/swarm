@@ -12,18 +12,25 @@ import (
 
 	"swarm/internal/api"
 	"swarm/internal/app"
+	"swarm/internal/platform/config"
 )
 
 func main() {
-	application := app.New()
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
+	cfg := config.Load()
+	application, err := app.New(ctx, cfg)
+	if err != nil {
+		log.Fatalf("initialize application: %v", err)
+	}
+	defer application.Close()
+
 	server := &http.Server{
-		Addr:              env("PORT", ":8080"),
+		Addr:              cfg.Port,
 		Handler:           api.NewServer(application).Handler(),
 		ReadHeaderTimeout: 5 * time.Second,
 	}
-
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	defer stop()
 
 	go func() {
 		if err := application.Worker.Run(ctx); err != nil {
@@ -42,12 +49,4 @@ func main() {
 	shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	_ = server.Shutdown(shutdownCtx)
-}
-
-func env(key, fallback string) string {
-	value := os.Getenv(key)
-	if value == "" {
-		return fallback
-	}
-	return value
 }

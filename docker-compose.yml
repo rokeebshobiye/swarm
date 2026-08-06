@@ -5,6 +5,10 @@ services:
       dockerfile: infrastructure/docker/Dockerfile.api
     environment:
       PORT: ":8080"
+      STORE_DRIVER: postgres
+      QUEUE_DRIVER: redis
+      DATABASE_URL: postgres://agent_platform:agent_platform@postgres:5432/agent_platform?sslmode=disable
+      REDIS_URL: redis://redis:6379/0
     ports:
       - "8080:8080"
     depends_on:
@@ -18,15 +22,15 @@ services:
       POSTGRES_USER: agent_platform
       POSTGRES_PASSWORD: agent_platform
     ports:
-      - "5432:5432"
+      - "15432:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
+      - ./database/migrations/000001_core.sql:/docker-entrypoint-initdb.d/000001_core.sql:ro
 
   redis:
     image: redis:7-alpine
     ports:
-      - "6379:6379"
+      - "16379:6379"
 
 volumes:
   postgres_data:
-

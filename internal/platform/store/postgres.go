@@ -1,0 +1,238 @@
+package store
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"swarm/internal/domain"
+)
+
+type PostgresStore struct {
+	pool *pgxpool.Pool
+}
+
+func NewPostgresStore(ctx context.Context, databaseURL string) (*PostgresStore, error) {
+	pool, err := pgxpool.New(ctx, databaseURL)
+	if err != nil {
+		return nil, err
+	}
+	if err := pool.Ping(ctx); err != nil {
+		pool.Close()
+		return nil, err
+	}
+	return &PostgresStore{pool: pool}, nil
+}
+
+func (s *PostgresStore) Close() {
+	s.pool.Close()
+}
+
+func (s *PostgresStore) CreateWorkflow(ctx context.Context, workflow domain.Workflow) (domain.Workflow, error) {
+	sourceEvent, err := json.Marshal(workflow.SourceEvent)
+	if err != nil {
+		return domain.Workflow{}, err
+	}
+	_, err = s.pool.Exec(ctx, `
+		INSERT INTO workflows (id, project_id, repository_id, type, status, current_state, source_event, created_at, updated_at)
+		VALUES ($1, $2, nullif($3, ''), $4, $5, $6, $7, $8, $9)
+	`, workflow.ID, workflow.ProjectID, workflow.RepositoryID, workflow.Type, workflow.Status, workflow.CurrentState, sourceEvent, workflow.CreatedAt, workflow.UpdatedAt)
+	return workflow, err
+}
+
+func (s *PostgresStore) GetWorkflow(ctx context.Context, id string) (domain.Workflow, error) {
+	var workflow domain.Workflow
+	var sourceEvent []byte
+	var repositoryID *string
+	err := s.pool.QueryRow(ctx, `
+		SELECT id, project_id, repository_id, type, status, current_state, source_event, created_at, updated_at
+		FROM workflows
+		WHERE id = $1
+	`, id).Scan(&workflow.ID, &workflow.ProjectID, &repositoryID, &workflow.Type, &workflow.Status, &workflow.CurrentState, &sourceEvent, &workflow.CreatedAt, &workflow.UpdatedAt)
+	if err != nil {
+		if err == pgx.ErrNoRows {
+			return domain.Workflow{}, ErrNotFound
+		}
+		return domain.Workflow{}, err
+	}
+	if repositoryID != nil {
+		workflow.RepositoryID = *repositoryID
+	}
+	if err := json.Unmarshal(sourceEvent, &workflow.SourceEvent); err != nil {
+		return domain.Workflow{}, err
+	}
+	return workflow, nil
+}
+
+func (s *PostgresStore) UpdateWorkflow(ctx context.Context, workflow domain.Workflow) (domain.Workflow, error) {
+	sourceEvent, err := json.Marshal(workflow.SourceEvent)
+	if err != nil {
+		return domain.Workflow{}, err
+	}
+	tag, err := s.pool.Exec(ctx, `
+		UPDATE workflows
+		SET project_id = $2,
+		    repository_id = nullif($3, ''),
+		    type = $4,
+		    status = $5,
+		    current_state = $6,
+		    source_event = $7,
+		    updated_at = $8
+		WHERE id = $1
+	`, workflow.ID, workflow.ProjectID, workflow.RepositoryID, workflow.Type, workflow.Status, workflow.CurrentState, sourceEvent, workflow.UpdatedAt)
+	if err != nil {
+		return domain.Workflow{}, err
+	}
+	if tag.RowsAffected() == 0 {
+		return domain.Workflow{}, ErrNotFound
+	}
+	return workflow, nil
+}
+
+func (s *PostgresStore) CreateTask(ctx context.Context, task domain.Task) (domain.Task, error) {
+	input, err := json.Marshal(task.Input)
+	if err != nil {
+		return domain.Task{}, err
+	}
+	_, err = s.pool.Exec(ctx, `
+		INSERT INTO tasks (id, workflow_id, project_id, repository_id, assigned_agent, task_type, title, status, priority, input, output, created_at, updated_at)
+		VALUES ($1, $2, $3, nullif($4, ''), $5, $6, $7, $8, $9, $10, $11, $12, $13)
+	`, task.ID, task.WorkflowID, task.ProjectID, task.RepositoryID, task.Agent, task.Type, task.Title, task.Status, task.Priority, input, jsonOrNil(task.Output), task.CreatedAt, task.UpdatedAt)
+	return task, err
+}
+
+func (s *PostgresStore) GetTask(ctx context.Context, id string) (domain.Task, error) {
+	row := s.pool.QueryRow(ctx, `
+		SELECT id, workflow_id, project_id, repository_id, assigned_agent, task_type, title, status, priority, input, output, created_at, updated_at
+		FROM tasks
+		WHERE id = $1
+	`, id)
+	return scanTask(row)
+}
+
+func (s *PostgresStore) ListTasksByWorkflow(ctx context.Context, workflowID string) ([]domain.Task, error) {
+	rows, err := s.pool.Query(ctx, `
+		SELECT id, workflow_id, project_id, repository_id, assigned_agent, task_type, title, status, priority, input, output, created_at, updated_at
+		FROM tasks
+		WHERE workflow_id = $1
+		ORDER BY created_at ASC
+	`, workflowID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	tasks := make([]domain.Task, 0)
+	for rows.Next() {
+		task, err := scanTask(rows)
+		if err != nil {
+			return nil, err
+		}
+		tasks = append(tasks, task)
+	}
+	return tasks, rows.Err()
+}
+
+func (s *PostgresStore) UpdateTask(ctx context.Context, task domain.Task) (domain.Task, error) {
+	input, err := json.Marshal(task.Input)
+	if err != nil {
+		return domain.Task{}, err
+	}
+	tag, err := s.pool.Exec(ctx, `
+		UPDATE tasks
+		SET workflow_id = $2,
+		    project_id = $3,
+		    repository_id = nullif($4, ''),
+		    assigned_agent = $5,
+		    task_type = $6,
+		    title = $7,
+		    status = $8,
+		    priority = $9,
+		    input = $10,
+		    output = $11,
+		    updated_at = $12
+		WHERE id = $1
+	`, task.ID, task.WorkflowID, task.ProjectID, task.RepositoryID, task.Agent, task.Type, task.Title, task.Status, task.Priority, input, jsonOrNil(task.Output), task.UpdatedAt)
+	if err != nil {
+		return domain.Task{}, err
+	}
+	if tag.RowsAffected() == 0 {
+		return domain.Task{}, ErrNotFound
+	}
+	return task, nil
+}
+
+type taskScanner interface {
+	Scan(dest ...any) error
+}
+
+func scanTask(row taskScanner) (domain.Task, error) {
+	var task domain.Task
+	var repositoryID *string
+	var input []byte
+	var output []byte
+	err := row.Scan(&task.ID, &task.WorkflowID, &task.ProjectID, &repositoryID, &task.Agent, &task.Type, &task.Title, &task.Status, &task.Priority, &input, &output, &task.CreatedAt, &task.UpdatedAt)
+	if err != nil {
+		if err == pgx.ErrNoRows {
+			return domain.Task{}, ErrNotFound
+		}
+		return domain.Task{}, err
+	}
+	if repositoryID != nil {
+		task.RepositoryID = *repositoryID
+	}
+	if err := json.Unmarshal(input, &task.Input); err != nil {
+		return domain.Task{}, err
+	}
+	if len(output) > 0 {
+		if err := json.Unmarshal(output, &task.Output); err != nil {
+			return domain.Task{}, err
+		}
+	}
+	return task, nil
+}
+
+func (s *PostgresStore) CreateTaskDependency(ctx context.Context, dependency domain.TaskDependency) error {
+	_, err := s.pool.Exec(ctx, `
+		INSERT INTO task_dependencies (task_id, depends_on_task_id)
+		VALUES ($1, $2)
+		ON CONFLICT DO NOTHING
+	`, dependency.TaskID, dependency.DependsOnTaskID)
+	return err
+}
+
+func (s *PostgresStore) ListDependenciesForTask(ctx context.Context, taskID string) ([]domain.TaskDependency, error) {
+	rows, err := s.pool.Query(ctx, `
+		SELECT task_id, depends_on_task_id
+		FROM task_dependencies
+		WHERE task_id = $1
+	`, taskID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	dependencies := make([]domain.TaskDependency, 0)
+	for rows.Next() {
+		var dependency domain.TaskDependency
+		if err := rows.Scan(&dependency.TaskID, &dependency.DependsOnTaskID); err != nil {
+			return nil, err
+		}
+		dependencies = append(dependencies, dependency)
+	}
+	return dependencies, rows.Err()
+}
+
+func jsonOrNil(value map[string]any) any {
+	if value == nil {
+		return nil
+	}
+	encoded, err := json.Marshal(value)
+	if err != nil {
+		return fmt.Sprintf(`{"marshal_error":%q}`, err.Error())
+	}
+	return encoded
+}
