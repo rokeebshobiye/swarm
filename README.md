@@ -132,7 +132,17 @@ Audit events are available locally at:
 curl http://localhost:8080/audit/events
 ```
 
-The MVP uses a deterministic fake GitHub client. Real GitHub App authentication will be added behind the same client interface.
+The default integration uses a deterministic fake GitHub client. A real GitHub App adapter is available behind the same client interface:
+
+```text
+GITHUB_CLIENT=github_app
+GITHUB_APP_ID=123456
+GITHUB_APP_INSTALLATION_ID=789012
+GITHUB_APP_PRIVATE_KEY_FILE=/run/secrets/github-app-private-key.pem
+GITHUB_API_BASE_URL=https://api.github.com
+```
+
+The adapter signs a GitHub App JWT, exchanges it for an installation access token, caches the token until near expiry, and uses GitHub REST APIs for repository reads, branch creation, file commits, pull requests, issue reads, and issue comments. Keep `GITHUB_CLIENT=fake` for local development unless real credentials are available.
 
 ## Memory
 

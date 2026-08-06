@@ -23,7 +23,9 @@ import (
 	"swarm/internal/runtime"
 	"swarm/internal/tools"
 	"swarm/internal/workspace"
+	githubclient "swarm/packages/github-client"
 	githubfake "swarm/packages/github-client/fake"
+	"swarm/packages/github-client/githubapp"
 	"swarm/packages/llm"
 	"swarm/packages/llm/claude"
 	"swarm/packages/llm/fake"
@@ -64,7 +66,14 @@ func New(ctx context.Context, cfg config.Config) (*App, error) {
 	}
 
 	llmRouter := buildLLMRouter(cfg)
-	toolGateway := tools.NewGateway(githubfake.NewClient(), tools.NewAuditLog())
+	githubClient, err := buildGitHubClient(cfg)
+	if err != nil {
+		for _, closer := range compactClosers(storeCloser, queueCloser) {
+			_ = closer.Close()
+		}
+		return nil, err
+	}
+	toolGateway := tools.NewGateway(githubClient, tools.NewAuditLog())
 	memoryService := memory.NewService(memorystore.New(), deterministic.Embedder{})
 	workspaceManager, err := workspace.NewManager(cfg.WorkspaceRoot)
 	if err != nil {
@@ -96,6 +105,30 @@ func New(ctx context.Context, cfg config.Config) (*App, error) {
 		Logger:    logger,
 		closers:   compactClosers(storeCloser, queueCloser),
 	}, nil
+}
+
+func buildGitHubClient(cfg config.Config) (githubclient.Client, error) {
+	switch cfg.GitHubClient {
+	case "fake":
+		return githubfake.NewClient(), nil
+	case "github_app":
+		privateKey := cfg.GitHubAppPrivateKey
+		if privateKey == "" && cfg.GitHubAppPrivateKeyFile != "" {
+			content, err := os.ReadFile(cfg.GitHubAppPrivateKeyFile)
+			if err != nil {
+				return nil, fmt.Errorf("read GITHUB_APP_PRIVATE_KEY_FILE: %w", err)
+			}
+			privateKey = string(content)
+		}
+		return githubapp.New(githubapp.Config{
+			AppID:          cfg.GitHubAppID,
+			InstallationID: cfg.GitHubAppInstallationID,
+			PrivateKeyPEM:  privateKey,
+			BaseURL:        cfg.GitHubAPIBaseURL,
+		})
+	default:
+		return nil, fmt.Errorf("unsupported GITHUB_CLIENT %q", cfg.GitHubClient)
+	}
 }
 
 func (a *App) Close() error {

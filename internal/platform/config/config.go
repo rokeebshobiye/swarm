@@ -1,28 +1,47 @@
 package config
 
-import "os"
+import (
+	"os"
+	"strings"
+)
 
 type Config struct {
-	Port          string
-	StoreDriver   string
-	QueueDriver   string
-	DatabaseURL   string
-	RedisURL      string
-	LLMProvider   string
-	WorkspaceRoot string
+	Port                    string
+	StoreDriver             string
+	QueueDriver             string
+	DatabaseURL             string
+	RedisURL                string
+	LLMProvider             string
+	WorkspaceRoot           string
+	GitHubClient            string
+	GitHubAppID             string
+	GitHubAppInstallationID string
+	GitHubAppPrivateKey     string
+	GitHubAppPrivateKeyFile string
+	GitHubAPIBaseURL        string
 }
 
 func Load() Config {
 	_ = LoadDotEnv(".env")
 	return Config{
-		Port:          env("PORT", ":8080"),
-		StoreDriver:   env("STORE_DRIVER", "memory"),
-		QueueDriver:   env("QUEUE_DRIVER", "memory"),
-		DatabaseURL:   env("DATABASE_URL", "postgres://agent_platform:agent_platform@localhost:5432/agent_platform?sslmode=disable"),
-		RedisURL:      env("REDIS_URL", "redis://localhost:6379/0"),
-		LLMProvider:   env("LLM_PROVIDER", "fake"),
-		WorkspaceRoot: env("WORKSPACE_ROOT", ".workspaces"),
+		Port:                    env("PORT", ":8080"),
+		StoreDriver:             env("STORE_DRIVER", "memory"),
+		QueueDriver:             env("QUEUE_DRIVER", "memory"),
+		DatabaseURL:             env("DATABASE_URL", "postgres://agent_platform:agent_platform@localhost:5432/agent_platform?sslmode=disable"),
+		RedisURL:                env("REDIS_URL", "redis://localhost:6379/0"),
+		LLMProvider:             env("LLM_PROVIDER", "fake"),
+		WorkspaceRoot:           env("WORKSPACE_ROOT", ".workspaces"),
+		GitHubClient:            env("GITHUB_CLIENT", "fake"),
+		GitHubAppID:             env("GITHUB_APP_ID", ""),
+		GitHubAppInstallationID: env("GITHUB_APP_INSTALLATION_ID", ""),
+		GitHubAppPrivateKey:     normalizePrivateKey(env("GITHUB_APP_PRIVATE_KEY", "")),
+		GitHubAppPrivateKeyFile: env("GITHUB_APP_PRIVATE_KEY_FILE", ""),
+		GitHubAPIBaseURL:        env("GITHUB_API_BASE_URL", ""),
 	}
+}
+
+func normalizePrivateKey(value string) string {
+	return strings.ReplaceAll(value, `\n`, "\n")
 }
 
 func env(key, fallback string) string {
