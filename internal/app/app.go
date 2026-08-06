@@ -5,7 +5,11 @@ import (
 	"os"
 
 	atlasagent "swarm/agents/atlas"
+	forgeagent "swarm/agents/forge"
+	hermesagent "swarm/agents/hermes"
+	lunaagent "swarm/agents/luna"
 	novaagent "swarm/agents/nova"
+	sentinelagent "swarm/agents/sentinel"
 	"swarm/internal/agents"
 	"swarm/internal/orion"
 	memqueue "swarm/internal/platform/queue"
@@ -25,7 +29,14 @@ func New() *App {
 	logger := slog.New(slog.NewJSONHandler(os.Stdout, nil))
 	store := memstore.NewMemoryStore()
 	queue := memqueue.NewMemoryQueue(100)
-	registry := agents.NewRegistry(atlasagent.Agent{}, novaagent.Agent{})
+	registry := agents.NewRegistry(
+		atlasagent.Agent{},
+		novaagent.Agent{},
+		lunaagent.Agent{},
+		sentinelagent.Agent{},
+		forgeagent.Agent{},
+		hermesagent.Agent{},
+	)
 
 	return &App{
 		Store:  store,

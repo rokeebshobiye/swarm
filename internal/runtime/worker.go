@@ -80,6 +80,10 @@ func (w *Worker) ExecuteTask(ctx context.Context, taskID string) error {
 		return err
 	}
 
+	if err := w.queueReadyTasks(ctx, task.WorkflowID); err != nil {
+		return err
+	}
+
 	tasks, err := w.store.ListTasksByWorkflow(ctx, task.WorkflowID)
 	if err != nil {
 		return err
@@ -107,5 +111,53 @@ func (w *Worker) ExecuteTask(ctx context.Context, taskID string) error {
 	}
 
 	w.logger.Info("task completed", "task_id", task.ID, "agent", task.Agent, "worker_id", w.workerID)
+	return nil
+}
+
+func (w *Worker) queueReadyTasks(ctx context.Context, workflowID string) error {
+	tasks, err := w.store.ListTasksByWorkflow(ctx, workflowID)
+	if err != nil {
+		return err
+	}
+
+	taskByID := make(map[string]domain.Task, len(tasks))
+	for _, task := range tasks {
+		taskByID[task.ID] = task
+	}
+
+	for _, task := range tasks {
+		if task.Status != shared.TaskStatusCreated {
+			continue
+		}
+
+		dependencies, err := w.store.ListDependenciesForTask(ctx, task.ID)
+		if err != nil {
+			return err
+		}
+
+		ready := true
+		for _, dependency := range dependencies {
+			dependencyTask, ok := taskByID[dependency.DependsOnTaskID]
+			if !ok || dependencyTask.Status != shared.TaskStatusSucceeded {
+				ready = false
+				break
+			}
+		}
+
+		if !ready {
+			continue
+		}
+
+		task.Status = shared.TaskStatusQueued
+		task.UpdatedAt = time.Now().UTC()
+		if _, err := w.store.UpdateTask(ctx, task); err != nil {
+			return err
+		}
+		if err := w.queue.PublishTask(ctx, task.ID); err != nil {
+			return err
+		}
+		w.logger.Info("task queued", "task_id", task.ID, "agent", task.Agent, "workflow_id", workflowID)
+	}
+
 	return nil
 }

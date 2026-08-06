@@ -18,6 +18,11 @@ type Workflow struct {
 	UpdatedAt    time.Time      `json:"updated_at"`
 }
 
+type TaskDependency struct {
+	TaskID          string `json:"task_id"`
+	DependsOnTaskID string `json:"depends_on_task_id"`
+}
+
 type Task = agentsdk.Task
 type Result = agentsdk.Result
 type Artifact = agentsdk.Artifact

@@ -14,12 +14,14 @@ type MemoryStore struct {
 	mu        sync.RWMutex
 	workflows map[string]domain.Workflow
 	tasks     map[string]domain.Task
+	deps      []domain.TaskDependency
 }
 
 func NewMemoryStore() *MemoryStore {
 	return &MemoryStore{
 		workflows: map[string]domain.Workflow{},
 		tasks:     map[string]domain.Task{},
+		deps:      []domain.TaskDependency{},
 	}
 }
 
@@ -87,4 +89,23 @@ func (s *MemoryStore) UpdateTask(_ context.Context, task domain.Task) (domain.Ta
 	}
 	s.tasks[task.ID] = task
 	return task, nil
+}
+
+func (s *MemoryStore) CreateTaskDependency(_ context.Context, dependency domain.TaskDependency) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.deps = append(s.deps, dependency)
+	return nil
+}
+
+func (s *MemoryStore) ListDependenciesForTask(_ context.Context, taskID string) ([]domain.TaskDependency, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	dependencies := make([]domain.TaskDependency, 0)
+	for _, dependency := range s.deps {
+		if dependency.TaskID == taskID {
+			dependencies = append(dependencies, dependency)
+		}
+	}
+	return dependencies, nil
 }

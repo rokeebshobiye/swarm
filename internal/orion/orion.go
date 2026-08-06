@@ -29,7 +29,7 @@ type GitHubIssueEvent struct {
 
 type IntakeResult struct {
 	Workflow domain.Workflow `json:"workflow"`
-	Task     domain.Task     `json:"task"`
+	Tasks    []domain.Task   `json:"tasks"`
 }
 
 func (s *Service) HandleGitHubIssueOpened(ctx context.Context, event GitHubIssueEvent) (IntakeResult, error) {
@@ -61,32 +61,63 @@ func (s *Service) HandleGitHubIssueOpened(ctx context.Context, event GitHubIssue
 		return IntakeResult{}, err
 	}
 
-	task := domain.Task{
+	commonInput := map[string]any{
+		"requirement":  event.Title + "\n\n" + event.Body,
+		"issue_number": event.IssueNumber,
+		"issue_url":    event.URL,
+	}
+
+	atlasTask := s.newTask(workflow, shared.AgentAtlas, "architecture.analysis", "Analyse requirement and produce implementation plan", shared.TaskStatusQueued, commonInput, now)
+	novaTask := s.newTask(workflow, shared.AgentNova, "backend.implementation", "Implement backend changes", shared.TaskStatusCreated, commonInput, now)
+	lunaTask := s.newTask(workflow, shared.AgentLuna, "frontend.implementation", "Evaluate and implement frontend changes", shared.TaskStatusCreated, commonInput, now)
+	sentinelTask := s.newTask(workflow, shared.AgentSentinel, "code.review", "Review implementation", shared.TaskStatusCreated, commonInput, now)
+	forgeTask := s.newTask(workflow, shared.AgentForge, "deployment.plan", "Assess deployment readiness", shared.TaskStatusCreated, commonInput, now)
+	hermesTask := s.newTask(workflow, shared.AgentHermes, "documentation.update", "Update documentation", shared.TaskStatusCreated, commonInput, now)
+
+	tasks := []domain.Task{atlasTask, novaTask, lunaTask, sentinelTask, forgeTask, hermesTask}
+	for i := range tasks {
+		created, err := s.store.CreateTask(ctx, tasks[i])
+		if err != nil {
+			return IntakeResult{}, err
+		}
+		tasks[i] = created
+	}
+
+	dependencies := []domain.TaskDependency{
+		{TaskID: novaTask.ID, DependsOnTaskID: atlasTask.ID},
+		{TaskID: lunaTask.ID, DependsOnTaskID: atlasTask.ID},
+		{TaskID: sentinelTask.ID, DependsOnTaskID: novaTask.ID},
+		{TaskID: sentinelTask.ID, DependsOnTaskID: lunaTask.ID},
+		{TaskID: forgeTask.ID, DependsOnTaskID: sentinelTask.ID},
+		{TaskID: hermesTask.ID, DependsOnTaskID: sentinelTask.ID},
+	}
+
+	for _, dependency := range dependencies {
+		if err := s.store.CreateTaskDependency(ctx, dependency); err != nil {
+			return IntakeResult{}, err
+		}
+	}
+
+	if err := s.queue.PublishTask(ctx, atlasTask.ID); err != nil {
+		return IntakeResult{}, err
+	}
+
+	return IntakeResult{Workflow: workflow, Tasks: tasks}, nil
+}
+
+func (s *Service) newTask(workflow domain.Workflow, agent shared.AgentID, taskType, title, status string, input map[string]any, now time.Time) domain.Task {
+	return domain.Task{
 		ID:           id.New("task"),
 		WorkflowID:   workflow.ID,
 		ProjectID:    workflow.ProjectID,
 		RepositoryID: workflow.RepositoryID,
-		Agent:        string(shared.AgentAtlas),
-		Type:         "architecture.analysis",
-		Status:       shared.TaskStatusQueued,
+		Agent:        string(agent),
+		Type:         taskType,
+		Title:        title,
+		Status:       status,
 		Priority:     "normal",
-		Input: map[string]any{
-			"requirement":  event.Title + "\n\n" + event.Body,
-			"issue_number": event.IssueNumber,
-			"issue_url":    event.URL,
-		},
-		CreatedAt: now,
-		UpdatedAt: now,
+		Input:        input,
+		CreatedAt:    now,
+		UpdatedAt:    now,
 	}
-
-	task, err = s.store.CreateTask(ctx, task)
-	if err != nil {
-		return IntakeResult{}, err
-	}
-
-	if err := s.queue.PublishTask(ctx, task.ID); err != nil {
-		return IntakeResult{}, err
-	}
-
-	return IntakeResult{Workflow: workflow, Task: task}, nil
 }

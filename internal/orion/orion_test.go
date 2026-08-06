@@ -5,6 +5,11 @@ import (
 	"testing"
 
 	atlasagent "swarm/agents/atlas"
+	forgeagent "swarm/agents/forge"
+	hermesagent "swarm/agents/hermes"
+	lunaagent "swarm/agents/luna"
+	novaagent "swarm/agents/nova"
+	sentinelagent "swarm/agents/sentinel"
 	"swarm/internal/agents"
 	"swarm/internal/orion"
 	memqueue "swarm/internal/platform/queue"
@@ -13,12 +18,19 @@ import (
 	"swarm/packages/shared"
 )
 
-func TestIssueOpenedCreatesAtlasTaskAndWorkerCompletesWorkflow(t *testing.T) {
+func TestIssueOpenedCreatesMVPTasksAndWorkerCompletesWorkflow(t *testing.T) {
 	ctx := context.Background()
 	store := memstore.NewMemoryStore()
 	queue := memqueue.NewMemoryQueue(10)
 	orionService := orion.NewService(store, queue)
-	worker := runtime.NewWorker(store, queue, agents.NewRegistry(atlasagent.Agent{}), nilLogger(t), "test-worker")
+	worker := runtime.NewWorker(store, queue, agents.NewRegistry(
+		atlasagent.Agent{},
+		novaagent.Agent{},
+		lunaagent.Agent{},
+		sentinelagent.Agent{},
+		forgeagent.Agent{},
+		hermesagent.Agent{},
+	), nilLogger(t), "test-worker")
 
 	result, err := orionService.HandleGitHubIssueOpened(ctx, orion.GitHubIssueEvent{
 		ProjectID:   "project-test",
@@ -33,26 +45,40 @@ func TestIssueOpenedCreatesAtlasTaskAndWorkerCompletesWorkflow(t *testing.T) {
 	if result.Workflow.Status != shared.WorkflowStatusRunning {
 		t.Fatalf("workflow status = %q, want %q", result.Workflow.Status, shared.WorkflowStatusRunning)
 	}
-	if result.Task.Agent != string(shared.AgentAtlas) {
-		t.Fatalf("task agent = %q, want atlas", result.Task.Agent)
-	}
-	if result.Task.Status != shared.TaskStatusQueued {
-		t.Fatalf("task status = %q, want queued", result.Task.Status)
+	if len(result.Tasks) != 6 {
+		t.Fatalf("task count = %d, want 6", len(result.Tasks))
 	}
 
-	if err := worker.ExecuteTask(ctx, result.Task.ID); err != nil {
-		t.Fatalf("execute task: %v", err)
+	taskByAgent := map[string]string{}
+	for _, task := range result.Tasks {
+		taskByAgent[task.Agent] = task.ID
 	}
 
-	task, err := store.GetTask(ctx, result.Task.ID)
-	if err != nil {
-		t.Fatalf("get task: %v", err)
+	if result.Tasks[0].Agent != string(shared.AgentAtlas) || result.Tasks[0].Status != shared.TaskStatusQueued {
+		t.Fatalf("first task = %s/%s, want atlas/queued", result.Tasks[0].Agent, result.Tasks[0].Status)
 	}
-	if task.Status != shared.TaskStatusSucceeded {
-		t.Fatalf("task status = %q, want succeeded", task.Status)
+
+	for i := 0; i < len(result.Tasks); i++ {
+		taskID, err := queue.ConsumeTask(ctx)
+		if err != nil {
+			t.Fatalf("consume task: %v", err)
+		}
+		if err := worker.ExecuteTask(ctx, taskID); err != nil {
+			t.Fatalf("execute task %s: %v", taskID, err)
+		}
 	}
-	if task.Output["summary"] == "" {
-		t.Fatal("task output summary is empty")
+
+	for agent, taskID := range taskByAgent {
+		task, err := store.GetTask(ctx, taskID)
+		if err != nil {
+			t.Fatalf("get task for %s: %v", agent, err)
+		}
+		if task.Status != shared.TaskStatusSucceeded {
+			t.Fatalf("%s task status = %q, want succeeded", agent, task.Status)
+		}
+		if task.Output["summary"] == "" {
+			t.Fatalf("%s task output summary is empty", agent)
+		}
 	}
 
 	workflow, err := store.GetWorkflow(ctx, result.Workflow.ID)

@@ -11,6 +11,8 @@ type Store interface {
 	GetTask(context.Context, string) (Task, error)
 	ListTasksByWorkflow(context.Context, string) ([]Task, error)
 	UpdateTask(context.Context, Task) (Task, error)
+	CreateTaskDependency(context.Context, TaskDependency) error
+	ListDependenciesForTask(context.Context, string) ([]TaskDependency, error)
 }
 
 type Queue interface {

@@ -10,6 +10,7 @@ type Task struct {
 	RepositoryID string         `json:"repository_id,omitempty"`
 	Agent        string         `json:"agent"`
 	Type         string         `json:"type"`
+	Title        string         `json:"title,omitempty"`
 	Status       string         `json:"status"`
 	Priority     string         `json:"priority"`
 	Input        map[string]any `json:"input"`
