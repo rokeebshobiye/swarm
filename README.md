@@ -219,3 +219,25 @@ task running
 ```
 
 The MVP records `retry_after` using exponential backoff. The task is requeued immediately for local determinism; delayed retry dispatch can be added behind the queue interface.
+
+## Agent runs and artifacts
+
+Every task execution creates an agent run record. Successful tasks also persist generated artifacts separately from the task output JSON.
+
+Inspect task runs:
+
+```sh
+curl http://localhost:8080/tasks/{task_id}/runs
+```
+
+Inspect task artifacts:
+
+```sh
+curl http://localhost:8080/tasks/{task_id}/artifacts
+```
+
+Inspect workflow artifacts:
+
+```sh
+curl http://localhost:8080/workflows/{workflow_id}/artifacts
+```

@@ -16,6 +16,8 @@ type MemoryStore struct {
 	tasks     map[string]domain.Task
 	deps      []domain.TaskDependency
 	events    []domain.Event
+	runs      map[string]domain.AgentRun
+	artifacts []domain.StoredArtifact
 }
 
 func NewMemoryStore() *MemoryStore {
@@ -24,6 +26,8 @@ func NewMemoryStore() *MemoryStore {
 		tasks:     map[string]domain.Task{},
 		deps:      []domain.TaskDependency{},
 		events:    []domain.Event{},
+		runs:      map[string]domain.AgentRun{},
+		artifacts: []domain.StoredArtifact{},
 	}
 }
 
@@ -141,4 +145,64 @@ func (s *MemoryStore) ListEventsByTask(_ context.Context, taskID string) ([]doma
 		}
 	}
 	return events, nil
+}
+
+func (s *MemoryStore) CreateAgentRun(_ context.Context, run domain.AgentRun) (domain.AgentRun, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.runs[run.ID] = run
+	return run, nil
+}
+
+func (s *MemoryStore) UpdateAgentRun(_ context.Context, run domain.AgentRun) (domain.AgentRun, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if _, ok := s.runs[run.ID]; !ok {
+		return domain.AgentRun{}, ErrNotFound
+	}
+	s.runs[run.ID] = run
+	return run, nil
+}
+
+func (s *MemoryStore) ListAgentRunsByTask(_ context.Context, taskID string) ([]domain.AgentRun, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	runs := make([]domain.AgentRun, 0)
+	for _, run := range s.runs {
+		if run.TaskID == taskID {
+			runs = append(runs, run)
+		}
+	}
+	return runs, nil
+}
+
+func (s *MemoryStore) CreateArtifact(_ context.Context, artifact domain.StoredArtifact) (domain.StoredArtifact, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.artifacts = append(s.artifacts, artifact)
+	return artifact, nil
+}
+
+func (s *MemoryStore) ListArtifactsByWorkflow(_ context.Context, workflowID string) ([]domain.StoredArtifact, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	artifacts := make([]domain.StoredArtifact, 0)
+	for _, artifact := range s.artifacts {
+		if artifact.WorkflowID == workflowID {
+			artifacts = append(artifacts, artifact)
+		}
+	}
+	return artifacts, nil
+}
+
+func (s *MemoryStore) ListArtifactsByTask(_ context.Context, taskID string) ([]domain.StoredArtifact, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	artifacts := make([]domain.StoredArtifact, 0)
+	for _, artifact := range s.artifacts {
+		if artifact.TaskID == taskID {
+			artifacts = append(artifacts, artifact)
+		}
+	}
+	return artifacts, nil
 }

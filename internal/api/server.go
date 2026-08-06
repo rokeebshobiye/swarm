@@ -32,8 +32,11 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("GET /memory/search", s.searchMemory)
 	s.mux.HandleFunc("GET /workflows/{id}", s.getWorkflow)
 	s.mux.HandleFunc("GET /workflows/{id}/events", s.getWorkflowEvents)
+	s.mux.HandleFunc("GET /workflows/{id}/artifacts", s.getWorkflowArtifacts)
 	s.mux.HandleFunc("GET /tasks/{id}", s.getTask)
 	s.mux.HandleFunc("GET /tasks/{id}/events", s.getTaskEvents)
+	s.mux.HandleFunc("GET /tasks/{id}/runs", s.getTaskRuns)
+	s.mux.HandleFunc("GET /tasks/{id}/artifacts", s.getTaskArtifacts)
 }
 
 func (s *Server) health(w http.ResponseWriter, _ *http.Request) {
@@ -98,6 +101,33 @@ func (s *Server) getTaskEvents(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"events": events})
+}
+
+func (s *Server) getTaskRuns(w http.ResponseWriter, r *http.Request) {
+	runs, err := s.app.Store.ListAgentRunsByTask(r.Context(), r.PathValue("id"))
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"runs": runs})
+}
+
+func (s *Server) getWorkflowArtifacts(w http.ResponseWriter, r *http.Request) {
+	artifacts, err := s.app.Store.ListArtifactsByWorkflow(r.Context(), r.PathValue("id"))
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"artifacts": artifacts})
+}
+
+func (s *Server) getTaskArtifacts(w http.ResponseWriter, r *http.Request) {
+	artifacts, err := s.app.Store.ListArtifactsByTask(r.Context(), r.PathValue("id"))
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"artifacts": artifacts})
 }
 
 func (s *Server) auditEvents(w http.ResponseWriter, _ *http.Request) {

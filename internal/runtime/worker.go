@@ -62,15 +62,25 @@ func (w *Worker) ExecuteTask(ctx context.Context, taskID string) error {
 	})); err != nil {
 		return err
 	}
+	run, err := w.store.CreateAgentRun(ctx, domain.AgentRun{
+		ID:        domain.NewRunID(),
+		TaskID:    task.ID,
+		AgentName: task.Agent,
+		Status:    shared.TaskStatusRunning,
+		StartedAt: now,
+	})
+	if err != nil {
+		return err
+	}
 
 	agent, err := w.agents.Get(task.Agent)
 	if err != nil {
-		return w.handleTaskFailure(ctx, workflow, task, err)
+		return w.handleTaskFailure(ctx, workflow, task, run, err)
 	}
 
 	result, err := agent.Execute(ctx, task)
 	if err != nil {
-		return w.handleTaskFailure(ctx, workflow, task, err)
+		return w.handleTaskFailure(ctx, workflow, task, run, err)
 	}
 
 	task.Status = shared.TaskStatusSucceeded
@@ -83,6 +93,15 @@ func (w *Worker) ExecuteTask(ctx context.Context, taskID string) error {
 	}
 	task.UpdatedAt = time.Now().UTC()
 	if _, err := w.store.UpdateTask(ctx, task); err != nil {
+		return err
+	}
+	completedAt := time.Now().UTC()
+	run.Status = shared.TaskStatusSucceeded
+	run.CompletedAt = &completedAt
+	if _, err := w.store.UpdateAgentRun(ctx, run); err != nil {
+		return err
+	}
+	if err := w.storeArtifacts(ctx, workflow, task, result.Artifacts); err != nil {
 		return err
 	}
 	if _, err := w.store.CreateEvent(ctx, domain.NewEvent(domain.EventTaskSucceeded, "worker", workflow, task.ID, map[string]any{
@@ -131,8 +150,13 @@ func (w *Worker) ExecuteTask(ctx context.Context, taskID string) error {
 	return nil
 }
 
-func (w *Worker) handleTaskFailure(ctx context.Context, workflow domain.Workflow, task domain.Task, failure error) error {
+func (w *Worker) handleTaskFailure(ctx context.Context, workflow domain.Workflow, task domain.Task, run domain.AgentRun, failure error) error {
 	now := time.Now().UTC()
+	run.Status = shared.TaskStatusFailed
+	run.CompletedAt = &now
+	run.Error = map[string]any{"message": failure.Error()}
+	_, _ = w.store.UpdateAgentRun(ctx, run)
+
 	task.Error = map[string]any{
 		"message": failure.Error(),
 	}
@@ -209,6 +233,26 @@ func (w *Worker) handleTaskFailure(ctx context.Context, workflow domain.Workflow
 		return err
 	}
 	return failure
+}
+
+func (w *Worker) storeArtifacts(ctx context.Context, workflow domain.Workflow, task domain.Task, artifacts []domain.Artifact) error {
+	for _, artifact := range artifacts {
+		if _, err := w.store.CreateArtifact(ctx, domain.StoredArtifact{
+			ID:           domain.NewArtifactID(),
+			ProjectID:    workflow.ProjectID,
+			RepositoryID: workflow.RepositoryID,
+			WorkflowID:   workflow.ID,
+			TaskID:       task.ID,
+			Type:         artifact.Type,
+			Name:         artifact.Name,
+			URI:          artifact.URI,
+			Metadata:     artifact.Data,
+			CreatedAt:    time.Now().UTC(),
+		}); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func backoffForAttempt(attempt int) time.Duration {

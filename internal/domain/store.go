@@ -17,6 +17,14 @@ type Store interface {
 	CreateEvent(context.Context, Event) (Event, error)
 	ListEventsByWorkflow(context.Context, string) ([]Event, error)
 	ListEventsByTask(context.Context, string) ([]Event, error)
+
+	CreateAgentRun(context.Context, AgentRun) (AgentRun, error)
+	UpdateAgentRun(context.Context, AgentRun) (AgentRun, error)
+	ListAgentRunsByTask(context.Context, string) ([]AgentRun, error)
+
+	CreateArtifact(context.Context, StoredArtifact) (StoredArtifact, error)
+	ListArtifactsByWorkflow(context.Context, string) ([]StoredArtifact, error)
+	ListArtifactsByTask(context.Context, string) ([]StoredArtifact, error)
 }
 
 type Queue interface {

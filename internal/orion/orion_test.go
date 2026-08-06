@@ -87,6 +87,27 @@ func TestIssueOpenedCreatesMVPTasksAndWorkerCompletesWorkflow(t *testing.T) {
 		if task.Output["summary"] == "" {
 			t.Fatalf("%s task output summary is empty", agent)
 		}
+		runs, err := store.ListAgentRunsByTask(ctx, taskID)
+		if err != nil {
+			t.Fatalf("list agent runs for %s: %v", agent, err)
+		}
+		if len(runs) != 1 {
+			t.Fatalf("%s run count = %d, want 1", agent, len(runs))
+		}
+		if runs[0].Status != shared.TaskStatusSucceeded {
+			t.Fatalf("%s run status = %q, want succeeded", agent, runs[0].Status)
+		}
+	}
+
+	artifacts, err := store.ListArtifactsByTask(ctx, taskByAgent[string(shared.AgentAtlas)])
+	if err != nil {
+		t.Fatalf("list atlas artifacts: %v", err)
+	}
+	if len(artifacts) != 1 {
+		t.Fatalf("atlas artifact count = %d, want 1", len(artifacts))
+	}
+	if artifacts[0].Type != "architecture_plan" {
+		t.Fatalf("atlas artifact type = %q, want architecture_plan", artifacts[0].Type)
 	}
 
 	workflow, err := store.GetWorkflow(ctx, result.Workflow.ID)
