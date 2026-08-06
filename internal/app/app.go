@@ -28,6 +28,7 @@ import (
 	githubclient "swarm/packages/github-client"
 	githubfake "swarm/packages/github-client/fake"
 	"swarm/packages/github-client/githubapp"
+	githubtoken "swarm/packages/github-client/githubtoken"
 	"swarm/packages/llm"
 	"swarm/packages/llm/claude"
 	"swarm/packages/llm/fake"
@@ -144,6 +145,11 @@ func buildGitHubClient(cfg config.Config) (githubclient.Client, error) {
 			InstallationID: cfg.GitHubAppInstallationID,
 			PrivateKeyPEM:  privateKey,
 			BaseURL:        cfg.GitHubAPIBaseURL,
+		})
+	case "github_token":
+		return githubtoken.New(githubtoken.Config{
+			Token:   cfg.GitHubToken,
+			BaseURL: cfg.GitHubAPIBaseURL,
 		})
 	default:
 		return nil, fmt.Errorf("unsupported GITHUB_CLIENT %q", cfg.GitHubClient)

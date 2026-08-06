@@ -10,9 +10,19 @@ services:
       DATABASE_URL: ${DATABASE_URL:-postgres://agent_platform:agent_platform@postgres:5432/agent_platform?sslmode=disable}
       REDIS_URL: ${REDIS_URL:-redis://redis:6379/0}
       LLM_PROVIDER: ${LLM_PROVIDER:-fake}
+      RUN_EMBEDDED_WORKER: ${RUN_EMBEDDED_WORKER:-true}
+      MEMORY_DRIVER: ${MEMORY_DRIVER:-postgres}
+      WORKSPACE_ROOT: ${WORKSPACE_ROOT:-/workspaces}
+      GITHUB_CLIENT: ${GITHUB_CLIENT:-fake}
+      GITHUB_TOKEN: ${GITHUB_TOKEN:-}
+      GITHUB_API_BASE_URL: ${GITHUB_API_BASE_URL:-https://api.github.com}
+      GIT_ASKPASS: /usr/local/bin/git-askpass
+      GIT_TERMINAL_PROMPT: "0"
       DASHBOARD_ROOT: ${DASHBOARD_ROOT:-/app/apps/dashboard}
     ports:
       - "${API_HOST_PORT:-8080}:8080"
+    volumes:
+      - workspaces:/workspaces
     depends_on:
       migrate:
         condition: service_completed_successfully
@@ -53,3 +63,4 @@ services:
 
 volumes:
   postgres_data:
+  workspaces:

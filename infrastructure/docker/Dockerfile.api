@@ -8,9 +8,12 @@ RUN go build -o /out/api ./apps/api/cmd
 RUN go build -o /out/migrate ./apps/migrate/cmd
 
 FROM alpine:3.20
+RUN apk add --no-cache ca-certificates git openssh-client
 COPY --from=build /out/api /usr/local/bin/api
 COPY --from=build /out/migrate /usr/local/bin/migrate
 COPY --from=build /src/apps/dashboard /app/apps/dashboard
+COPY infrastructure/docker/git-askpass /usr/local/bin/git-askpass
+RUN chmod 0755 /usr/local/bin/git-askpass
 ENV DASHBOARD_ROOT=/app/apps/dashboard
 EXPOSE 8080
 ENTRYPOINT ["api"]
