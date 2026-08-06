@@ -1,0 +1,20 @@
+kube_context = null
+
+api_image    = "agent-platform-api:latest"
+worker_image = "agent-platform-worker:latest"
+
+api_replicas    = 2
+worker_replicas = 2
+
+llm_provider  = "fake"
+github_client = "fake"
+
+postgres_password = "agent_platform"
+
+# Set only when using real providers.
+openai_api_key             = ""
+anthropic_api_key          = ""
+gemini_api_key             = ""
+github_app_id              = ""
+github_app_installation_id = ""
+github_app_private_key     = ""

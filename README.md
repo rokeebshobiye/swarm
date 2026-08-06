@@ -119,6 +119,26 @@ Secret example for database, Redis, GitHub, and LLM credentials
 
 Kubernetes sets `RUN_EMBEDDED_WORKER=false` for API pods, so API and worker workloads scale independently. The local API default remains `RUN_EMBEDDED_WORKER=true` for the MVP vertical slice. The Postgres StatefulSet mounts `infrastructure/kubernetes/base/000001_core.sql` into `/docker-entrypoint-initdb.d` for fresh database initialization; keep that file synchronized with `database/migrations/000001_core.sql` until a dedicated migration runner is added.
 
+## Terraform deployment
+
+A provider-neutral Terraform scaffold is available for deploying the Kubernetes resources into an existing cluster:
+
+```text
+infrastructure/terraform/local-kubernetes
+```
+
+It uses the Kubernetes provider and does not create cloud infrastructure. This keeps the deployment path repeatable without choosing AWS, GCP, Azure, or another platform too early.
+
+```sh
+cd infrastructure/terraform/local-kubernetes
+cp terraform.tfvars.example terraform.tfvars
+terraform init
+terraform plan
+terraform apply
+```
+
+Filled `terraform.tfvars` files are ignored by git because they may contain credentials.
+
 ## LLM routing
 
 The LLM gateway is provider-neutral. Agents request capabilities such as:

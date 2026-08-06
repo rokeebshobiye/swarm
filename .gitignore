@@ -9,3 +9,9 @@ dist/
 tmp/
 .workspaces/
 coverage.out
+
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfvars
+!*.tfvars.example
