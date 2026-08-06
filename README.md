@@ -100,3 +100,25 @@ Provider adapter boundaries exist for:
 - Google Gemini
 
 Real provider calls are intentionally not enabled until prompt contracts, structured outputs, and secret handling are finalized.
+
+## Tool Gateway
+
+Agents do not call external systems directly. Repository operations go through the Tool Gateway, which enforces task-scoped permissions and records audit events.
+
+Current GitHub tool names:
+
+```text
+github.read
+github.create_branch
+github.create_commit
+github.open_pr
+github.comment
+```
+
+Audit events are available locally at:
+
+```sh
+curl http://localhost:8080/audit/events
+```
+
+The MVP uses a deterministic fake GitHub client. Real GitHub App authentication will be added behind the same client interface.

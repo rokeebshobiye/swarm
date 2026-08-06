@@ -26,6 +26,7 @@ func (s *Server) Handler() http.Handler {
 func (s *Server) routes() {
 	s.mux.HandleFunc("GET /healthz", s.health)
 	s.mux.HandleFunc("POST /mock/github/issues/opened", s.githubIssueOpened)
+	s.mux.HandleFunc("GET /audit/events", s.auditEvents)
 	s.mux.HandleFunc("GET /workflows/{id}", s.getWorkflow)
 	s.mux.HandleFunc("GET /tasks/{id}", s.getTask)
 }
@@ -74,6 +75,10 @@ func (s *Server) getTask(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, task)
+}
+
+func (s *Server) auditEvents(w http.ResponseWriter, _ *http.Request) {
+	writeJSON(w, http.StatusOK, map[string]any{"events": s.app.Tools.AuditEvents()})
 }
 
 func writeJSON(w http.ResponseWriter, status int, body any) {

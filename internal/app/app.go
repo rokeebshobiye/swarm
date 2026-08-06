@@ -20,6 +20,8 @@ import (
 	memqueue "swarm/internal/platform/queue"
 	memstore "swarm/internal/platform/store"
 	"swarm/internal/runtime"
+	"swarm/internal/tools"
+	githubfake "swarm/packages/github-client/fake"
 	"swarm/packages/llm"
 	"swarm/packages/llm/claude"
 	"swarm/packages/llm/fake"
@@ -33,6 +35,7 @@ type App struct {
 	Orion   *orion.Service
 	Worker  *runtime.Worker
 	LLM     *llm.Router
+	Tools   *tools.Gateway
 	Config  config.Config
 	Logger  *slog.Logger
 	closers []io.Closer
@@ -61,6 +64,7 @@ func New(ctx context.Context, cfg config.Config) (*App, error) {
 		hermesagent.Agent{},
 	)
 	llmRouter := buildLLMRouter(cfg)
+	toolGateway := tools.NewGateway(githubfake.NewClient(), tools.NewAuditLog())
 
 	return &App{
 		Store:   store,
@@ -68,6 +72,7 @@ func New(ctx context.Context, cfg config.Config) (*App, error) {
 		Orion:   orion.NewService(store, queue),
 		Worker:  runtime.NewWorker(store, queue, registry, logger, "worker-local"),
 		LLM:     llmRouter,
+		Tools:   toolGateway,
 		Config:  cfg,
 		Logger:  logger,
 		closers: compactClosers(storeCloser, queueCloser),
