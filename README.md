@@ -318,3 +318,16 @@ Sentinel can perform a deterministic MVP review when task input includes reposit
 ```
 
 Sentinel reviews the diff, runs `go test ./...` when a `go.mod` file is present, flags common risks such as secret-like content, and emits a `code_review` artifact.
+
+Hermes can perform a deterministic MVP documentation update when task input includes repository context:
+
+```json
+{
+  "repository": "/path/to/local/git/repo",
+  "branch": "agent/wf_local/change",
+  "docs_file": "docs/updates.md",
+  "docs_content": "## Change\n\nDocumented by Hermes.\n"
+}
+```
+
+Hermes writes documentation inside a workflow-scoped workspace, captures a documentation diff artifact, and commits the workspace changes.

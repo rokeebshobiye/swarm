@@ -79,7 +79,7 @@ func New(ctx context.Context, cfg config.Config) (*App, error) {
 		lunaagent.Agent{},
 		sentinelagent.Agent{WorkspaceManager: workspaceManager},
 		forgeagent.Agent{},
-		hermesagent.Agent{},
+		hermesagent.Agent{WorkspaceManager: workspaceManager},
 	)
 
 	return &App{
