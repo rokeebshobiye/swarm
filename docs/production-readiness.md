@@ -31,7 +31,7 @@ Terraform validation requires Terraform to be installed locally or in CI.
 ## Known production gaps
 
 - Management API authentication is token-based; OIDC/SAML, user identity, token rotation workflows, and per-project authorization are still needed for larger organizations.
-- Database migrations are mounted for fresh Postgres initialization; a dedicated migration runner is still needed for upgrades.
+- Database migrations are embedded from `database/migrations/` into a dedicated runner. It records versions and checksums, serializes concurrent execution with a PostgreSQL advisory lock, and runs as a deployment Job before application rollout.
 - Kubernetes manifests use in-cluster Postgres and Redis defaults; managed cloud services are recommended for serious production usage.
 - Workspace storage is ephemeral per pod; distributed repository work requires a persistent workspace strategy or remote-first Git operations.
 - Agent behavior is still deterministic MVP logic; prompt contracts, structured LLM outputs, and evaluation suites are needed before autonomous production changes.

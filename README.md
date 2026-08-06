@@ -113,6 +113,19 @@ Apply them with:
 
 ```sh
 kubectl apply -k infrastructure/kubernetes/base
+kubectl wait --for=condition=complete job/agent-platform-migrate \
+  --namespace agent-platform --timeout=5m
+```
+
+For subsequent releases, delete the completed migration Job before applying the
+updated image and manifests. The migration ledger makes rerunning applied versions
+safe:
+
+```sh
+kubectl delete job agent-platform-migrate --namespace agent-platform --ignore-not-found
+kubectl apply -k infrastructure/kubernetes/base
+kubectl wait --for=condition=complete job/agent-platform-migrate \
+  --namespace agent-platform --timeout=5m
 ```
 
 The base deployment includes:
@@ -124,9 +137,10 @@ Postgres pgvector StatefulSet and headless Service
 Redis Deployment and Service
 ConfigMap for non-secret runtime config
 Secret example for database, Redis, GitHub, and LLM credentials
+Database migration Job
 ```
 
-Kubernetes sets `RUN_EMBEDDED_WORKER=false` for API pods, so API and worker workloads scale independently. The local API default remains `RUN_EMBEDDED_WORKER=true` for the MVP vertical slice. The Postgres StatefulSet mounts `infrastructure/kubernetes/base/000001_core.sql` into `/docker-entrypoint-initdb.d` for fresh database initialization; keep that file synchronized with `database/migrations/000001_core.sql` until a dedicated migration runner is added.
+Kubernetes sets `RUN_EMBEDDED_WORKER=false` for API pods, so API and worker workloads scale independently. The local API default remains `RUN_EMBEDDED_WORKER=true` for the MVP vertical slice. Database migrations have one source of truth in `database/migrations/` and are applied by the `migrate` binary. Docker Compose waits for its migration service before starting the API. Kubernetes provides a migration Job, while API and worker init containers prevent application startup until migrations succeed.
 
 ## Terraform deployment
 

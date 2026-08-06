@@ -5,9 +5,11 @@ COPY go.mod go.sum ./
 RUN go mod download
 COPY . .
 RUN go build -o /out/api ./apps/api/cmd
+RUN go build -o /out/migrate ./apps/migrate/cmd
 
 FROM alpine:3.20
 COPY --from=build /out/api /usr/local/bin/api
+COPY --from=build /out/migrate /usr/local/bin/migrate
 COPY --from=build /src/apps/dashboard /app/apps/dashboard
 ENV DASHBOARD_ROOT=/app/apps/dashboard
 EXPOSE 8080

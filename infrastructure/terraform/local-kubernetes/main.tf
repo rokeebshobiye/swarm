@@ -54,17 +54,6 @@ resource "kubernetes_secret_v1" "secrets" {
   }
 }
 
-resource "kubernetes_config_map_v1" "migrations" {
-  metadata {
-    name      = "agent-platform-migrations"
-    namespace = kubernetes_namespace_v1.agent_platform.metadata[0].name
-  }
-
-  data = {
-    "000001_core.sql" = file("${path.module}/../../kubernetes/base/000001_core.sql")
-  }
-}
-
 resource "kubernetes_service_v1" "postgres" {
   metadata {
     name      = "postgres"
@@ -190,18 +179,6 @@ resource "kubernetes_stateful_set_v1" "postgres" {
             mount_path = "/var/lib/postgresql/data"
           }
 
-          volume_mount {
-            name       = "migrations"
-            mount_path = "/docker-entrypoint-initdb.d"
-            read_only  = true
-          }
-        }
-
-        volume {
-          name = "migrations"
-          config_map {
-            name = kubernetes_config_map_v1.migrations.metadata[0].name
-          }
         }
       }
     }
@@ -221,6 +198,50 @@ resource "kubernetes_stateful_set_v1" "postgres" {
       }
     }
   }
+}
+
+resource "kubernetes_job_v1" "migrate" {
+  metadata {
+    name      = "agent-platform-migrate"
+    namespace = kubernetes_namespace_v1.agent_platform.metadata[0].name
+    labels = {
+      "app.kubernetes.io/name"      = "agent-platform"
+      "app.kubernetes.io/component" = "database-migration"
+    }
+  }
+
+  spec {
+    backoff_limit = 6
+
+    template {
+      metadata {
+        labels = {
+          "app.kubernetes.io/name"      = "agent-platform"
+          "app.kubernetes.io/component" = "database-migration"
+        }
+      }
+
+      spec {
+        restart_policy                  = "OnFailure"
+        automount_service_account_token = false
+
+        container {
+          name    = "migrate"
+          image   = var.api_image
+          command = ["migrate"]
+
+          env_from {
+            secret_ref {
+              name = kubernetes_secret_v1.secrets.metadata[0].name
+            }
+          }
+        }
+      }
+    }
+  }
+
+  wait_for_completion = true
+  depends_on          = [kubernetes_stateful_set_v1.postgres]
 }
 
 resource "kubernetes_deployment_v1" "redis" {
@@ -365,6 +386,8 @@ resource "kubernetes_deployment_v1" "api" {
       }
     }
   }
+
+  depends_on = [kubernetes_job_v1.migrate]
 }
 
 resource "kubernetes_service_v1" "api" {
@@ -444,4 +467,6 @@ resource "kubernetes_deployment_v1" "worker" {
       }
     }
   }
+
+  depends_on = [kubernetes_job_v1.migrate]
 }

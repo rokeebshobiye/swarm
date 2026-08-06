@@ -47,7 +47,7 @@ jobs:
 
       - name: Check formatting
         run: |
-          files="$(gofmt -l apps agents internal packages)"
+          files="$(gofmt -l apps agents database internal packages)"
           if [ -n "$files" ]; then
             echo "$files"
             exit 1

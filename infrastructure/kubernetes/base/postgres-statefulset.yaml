@@ -96,13 +96,6 @@ spec:
           volumeMounts:
             - name: postgres-data
               mountPath: /var/lib/postgresql/data
-            - name: migrations
-              mountPath: /docker-entrypoint-initdb.d
-              readOnly: true
-      volumes:
-        - name: migrations
-          configMap:
-            name: agent-platform-migrations
   volumeClaimTemplates:
     - metadata:
         name: postgres-data
