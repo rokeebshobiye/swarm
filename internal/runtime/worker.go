@@ -51,12 +51,26 @@ func (w *Worker) ExecuteTask(ctx context.Context, taskID string) error {
 	if _, err := w.store.UpdateTask(ctx, task); err != nil {
 		return err
 	}
+	workflow, err := w.store.GetWorkflow(ctx, task.WorkflowID)
+	if err != nil {
+		return err
+	}
+	if _, err := w.store.CreateEvent(ctx, domain.NewEvent(domain.EventTaskStarted, "worker", workflow, task.ID, map[string]any{
+		"agent":     task.Agent,
+		"worker_id": w.workerID,
+	})); err != nil {
+		return err
+	}
 
 	agent, err := w.agents.Get(task.Agent)
 	if err != nil {
 		task.Status = shared.TaskStatusFailed
 		task.UpdatedAt = time.Now().UTC()
 		_, _ = w.store.UpdateTask(ctx, task)
+		_, _ = w.store.CreateEvent(ctx, domain.NewEvent(domain.EventTaskFailed, "worker", workflow, task.ID, map[string]any{
+			"agent": task.Agent,
+			"error": err.Error(),
+		}))
 		return err
 	}
 
@@ -66,6 +80,10 @@ func (w *Worker) ExecuteTask(ctx context.Context, taskID string) error {
 		task.UpdatedAt = time.Now().UTC()
 		task.Output = map[string]any{"error": err.Error()}
 		_, _ = w.store.UpdateTask(ctx, task)
+		_, _ = w.store.CreateEvent(ctx, domain.NewEvent(domain.EventTaskFailed, "worker", workflow, task.ID, map[string]any{
+			"agent": task.Agent,
+			"error": err.Error(),
+		}))
 		return err
 	}
 
@@ -77,6 +95,12 @@ func (w *Worker) ExecuteTask(ctx context.Context, taskID string) error {
 	}
 	task.UpdatedAt = time.Now().UTC()
 	if _, err := w.store.UpdateTask(ctx, task); err != nil {
+		return err
+	}
+	if _, err := w.store.CreateEvent(ctx, domain.NewEvent(domain.EventTaskSucceeded, "worker", workflow, task.ID, map[string]any{
+		"agent":   task.Agent,
+		"summary": result.Summary,
+	})); err != nil {
 		return err
 	}
 
@@ -106,6 +130,11 @@ func (w *Worker) ExecuteTask(ctx context.Context, taskID string) error {
 		workflow.CurrentState = "architecture_analysis_completed"
 		workflow.UpdatedAt = time.Now().UTC()
 		if _, err := w.store.UpdateWorkflow(ctx, workflow); err != nil {
+			return err
+		}
+		if _, err := w.store.CreateEvent(ctx, domain.NewEvent(domain.EventWorkflowSucceeded, "worker", workflow, "", map[string]any{
+			"state": workflow.CurrentState,
+		})); err != nil {
 			return err
 		}
 	}
@@ -154,6 +183,15 @@ func (w *Worker) queueReadyTasks(ctx context.Context, workflowID string) error {
 			return err
 		}
 		if err := w.queue.PublishTask(ctx, task.ID); err != nil {
+			return err
+		}
+		workflow, err := w.store.GetWorkflow(ctx, workflowID)
+		if err != nil {
+			return err
+		}
+		if _, err := w.store.CreateEvent(ctx, domain.NewEvent(domain.EventTaskQueued, "worker", workflow, task.ID, map[string]any{
+			"agent": task.Agent,
+		})); err != nil {
 			return err
 		}
 		w.logger.Info("task queued", "task_id", task.ID, "agent", task.Agent, "workflow_id", workflowID)

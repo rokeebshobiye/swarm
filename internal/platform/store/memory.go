@@ -15,6 +15,7 @@ type MemoryStore struct {
 	workflows map[string]domain.Workflow
 	tasks     map[string]domain.Task
 	deps      []domain.TaskDependency
+	events    []domain.Event
 }
 
 func NewMemoryStore() *MemoryStore {
@@ -22,6 +23,7 @@ func NewMemoryStore() *MemoryStore {
 		workflows: map[string]domain.Workflow{},
 		tasks:     map[string]domain.Task{},
 		deps:      []domain.TaskDependency{},
+		events:    []domain.Event{},
 	}
 }
 
@@ -108,4 +110,35 @@ func (s *MemoryStore) ListDependenciesForTask(_ context.Context, taskID string) 
 		}
 	}
 	return dependencies, nil
+}
+
+func (s *MemoryStore) CreateEvent(_ context.Context, event domain.Event) (domain.Event, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.events = append(s.events, event)
+	return event, nil
+}
+
+func (s *MemoryStore) ListEventsByWorkflow(_ context.Context, workflowID string) ([]domain.Event, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	events := make([]domain.Event, 0)
+	for _, event := range s.events {
+		if event.WorkflowID == workflowID {
+			events = append(events, event)
+		}
+	}
+	return events, nil
+}
+
+func (s *MemoryStore) ListEventsByTask(_ context.Context, taskID string) ([]domain.Event, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	events := make([]domain.Event, 0)
+	for _, event := range s.events {
+		if event.TaskID == taskID {
+			events = append(events, event)
+		}
+	}
+	return events, nil
 }

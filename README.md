@@ -170,3 +170,32 @@ Hermes:   github.read, github.create_branch, github.create_commit
 ```
 
 The Tool Gateway enforces `allowed_tools` at invocation time and records an audit event for both permitted and denied operations.
+
+## Workflow events
+
+Workflow and task lifecycle events are persisted to the store.
+
+Inspect workflow events:
+
+```sh
+curl http://localhost:8080/workflows/{workflow_id}/events
+```
+
+Inspect task events:
+
+```sh
+curl http://localhost:8080/tasks/{task_id}/events
+```
+
+Current lifecycle event types include:
+
+```text
+workflow.created
+workflow.succeeded
+workflow.failed
+task.created
+task.queued
+task.started
+task.succeeded
+task.failed
+```

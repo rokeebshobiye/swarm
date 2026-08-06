@@ -63,6 +63,12 @@ func (s *Service) HandleGitHubIssueOpened(ctx context.Context, event GitHubIssue
 	if err != nil {
 		return IntakeResult{}, err
 	}
+	if _, err := s.store.CreateEvent(ctx, domain.NewEvent(domain.EventWorkflowCreated, "orion", workflow, "", map[string]any{
+		"workflow_type": workflow.Type,
+		"state":         workflow.CurrentState,
+	})); err != nil {
+		return IntakeResult{}, err
+	}
 
 	commonInput := map[string]any{
 		"requirement":  event.Title + "\n\n" + event.Body,
@@ -84,6 +90,16 @@ func (s *Service) HandleGitHubIssueOpened(ctx context.Context, event GitHubIssue
 			return IntakeResult{}, err
 		}
 		tasks[i] = created
+		if _, err := s.store.CreateEvent(ctx, domain.NewEvent(domain.EventTaskCreated, "orion", workflow, created.ID, map[string]any{
+			"agent":       created.Agent,
+			"task_type":   created.Type,
+			"status":      created.Status,
+			"title":       created.Title,
+			"permissions": created.Permissions,
+			"tools":       created.AllowedTools,
+		})); err != nil {
+			return IntakeResult{}, err
+		}
 	}
 
 	dependencies := []domain.TaskDependency{
@@ -102,6 +118,11 @@ func (s *Service) HandleGitHubIssueOpened(ctx context.Context, event GitHubIssue
 	}
 
 	if err := s.queue.PublishTask(ctx, atlasTask.ID); err != nil {
+		return IntakeResult{}, err
+	}
+	if _, err := s.store.CreateEvent(ctx, domain.NewEvent(domain.EventTaskQueued, "orion", workflow, atlasTask.ID, map[string]any{
+		"agent": string(shared.AgentAtlas),
+	})); err != nil {
 		return IntakeResult{}, err
 	}
 

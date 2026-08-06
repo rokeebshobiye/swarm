@@ -11,6 +11,7 @@ import (
 	novaagent "swarm/agents/nova"
 	sentinelagent "swarm/agents/sentinel"
 	"swarm/internal/agents"
+	"swarm/internal/domain"
 	"swarm/internal/orion"
 	memqueue "swarm/internal/platform/queue"
 	memstore "swarm/internal/platform/store"
@@ -95,6 +96,19 @@ func TestIssueOpenedCreatesMVPTasksAndWorkerCompletesWorkflow(t *testing.T) {
 	if workflow.Status != shared.WorkflowStatusSucceeded {
 		t.Fatalf("workflow status = %q, want succeeded", workflow.Status)
 	}
+
+	events, err := store.ListEventsByWorkflow(ctx, result.Workflow.ID)
+	if err != nil {
+		t.Fatalf("list workflow events: %v", err)
+	}
+	assertEventTypes(t, events, []string{
+		"workflow.created",
+		"task.created",
+		"task.queued",
+		"task.started",
+		"task.succeeded",
+		"workflow.succeeded",
+	})
 }
 
 type domainTask struct {
@@ -117,6 +131,19 @@ func assertNotContains(t *testing.T, values []string, unexpected string) {
 	for _, value := range values {
 		if value == unexpected {
 			t.Fatalf("%q unexpectedly found in %v", unexpected, values)
+		}
+	}
+}
+
+func assertEventTypes(t *testing.T, events []domain.Event, expectedTypes []string) {
+	t.Helper()
+	seen := map[string]bool{}
+	for _, event := range events {
+		seen[event.Type] = true
+	}
+	for _, expectedType := range expectedTypes {
+		if !seen[expectedType] {
+			t.Fatalf("event type %q not found in %v", expectedType, seen)
 		}
 	}
 }

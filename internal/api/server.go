@@ -31,7 +31,9 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("POST /memory", s.putMemory)
 	s.mux.HandleFunc("GET /memory/search", s.searchMemory)
 	s.mux.HandleFunc("GET /workflows/{id}", s.getWorkflow)
+	s.mux.HandleFunc("GET /workflows/{id}/events", s.getWorkflowEvents)
 	s.mux.HandleFunc("GET /tasks/{id}", s.getTask)
+	s.mux.HandleFunc("GET /tasks/{id}/events", s.getTaskEvents)
 }
 
 func (s *Server) health(w http.ResponseWriter, _ *http.Request) {
@@ -78,6 +80,24 @@ func (s *Server) getTask(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, task)
+}
+
+func (s *Server) getWorkflowEvents(w http.ResponseWriter, r *http.Request) {
+	events, err := s.app.Store.ListEventsByWorkflow(r.Context(), r.PathValue("id"))
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"events": events})
+}
+
+func (s *Server) getTaskEvents(w http.ResponseWriter, r *http.Request) {
+	events, err := s.app.Store.ListEventsByTask(r.Context(), r.PathValue("id"))
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"events": events})
 }
 
 func (s *Server) auditEvents(w http.ResponseWriter, _ *http.Request) {

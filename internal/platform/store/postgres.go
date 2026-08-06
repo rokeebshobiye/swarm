@@ -252,6 +252,81 @@ func (s *PostgresStore) ListDependenciesForTask(ctx context.Context, taskID stri
 	return dependencies, rows.Err()
 }
 
+func (s *PostgresStore) CreateEvent(ctx context.Context, event domain.Event) (domain.Event, error) {
+	payload, err := json.Marshal(event.Payload)
+	if err != nil {
+		return domain.Event{}, err
+	}
+	_, err = s.pool.Exec(ctx, `
+		INSERT INTO events (id, project_id, repository_id, workflow_id, task_id, type, source, payload, occurred_at)
+		VALUES ($1, nullif($2, ''), nullif($3, ''), nullif($4, ''), nullif($5, ''), $6, $7, $8, $9)
+	`, event.ID, event.ProjectID, event.RepositoryID, event.WorkflowID, event.TaskID, event.Type, event.Source, payload, event.OccurredAt)
+	return event, err
+}
+
+func (s *PostgresStore) ListEventsByWorkflow(ctx context.Context, workflowID string) ([]domain.Event, error) {
+	rows, err := s.pool.Query(ctx, `
+		SELECT id, project_id, repository_id, workflow_id, task_id, type, source, payload, occurred_at
+		FROM events
+		WHERE workflow_id = $1
+		ORDER BY occurred_at ASC
+	`, workflowID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	return scanEvents(rows)
+}
+
+func (s *PostgresStore) ListEventsByTask(ctx context.Context, taskID string) ([]domain.Event, error) {
+	rows, err := s.pool.Query(ctx, `
+		SELECT id, project_id, repository_id, workflow_id, task_id, type, source, payload, occurred_at
+		FROM events
+		WHERE task_id = $1
+		ORDER BY occurred_at ASC
+	`, taskID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	return scanEvents(rows)
+}
+
+type eventRows interface {
+	Next() bool
+	Scan(dest ...any) error
+	Err() error
+}
+
+func scanEvents(rows eventRows) ([]domain.Event, error) {
+	events := make([]domain.Event, 0)
+	for rows.Next() {
+		var event domain.Event
+		var projectID, repositoryID, workflowID, taskID *string
+		var payload []byte
+		if err := rows.Scan(&event.ID, &projectID, &repositoryID, &workflowID, &taskID, &event.Type, &event.Source, &payload, &event.OccurredAt); err != nil {
+			return nil, err
+		}
+		if projectID != nil {
+			event.ProjectID = *projectID
+		}
+		if repositoryID != nil {
+			event.RepositoryID = *repositoryID
+		}
+		if workflowID != nil {
+			event.WorkflowID = *workflowID
+		}
+		if taskID != nil {
+			event.TaskID = *taskID
+		}
+		if err := json.Unmarshal(payload, &event.Payload); err != nil {
+			return nil, err
+		}
+		events = append(events, event)
+	}
+	return events, rows.Err()
+}
+
 func jsonOrNil(value map[string]any) any {
 	if value == nil {
 		return nil
