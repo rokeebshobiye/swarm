@@ -71,8 +71,6 @@ jobs:
       - name: Build worker image
         run: docker build -f infrastructure/docker/Dockerfile.worker -t agent-platform-worker:ci .
 
-      - name: Build Orion image
-        run: docker build -f infrastructure/docker/Dockerfile.orion -t agent-platform-orion:ci .
 
   kubernetes:
     name: Kubernetes render
