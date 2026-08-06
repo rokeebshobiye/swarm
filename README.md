@@ -218,7 +218,7 @@ task running
 → workflow.failed
 ```
 
-The MVP records `retry_after` using exponential backoff. The task is requeued immediately for local determinism; delayed retry dispatch can be added behind the queue interface.
+The platform records `retry_after` using exponential backoff. A scheduler scans retry-scheduled tasks and requeues only tasks whose retry time is due.
 
 ## Agent runs and artifacts
 
