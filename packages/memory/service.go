@@ -64,5 +64,14 @@ func (s *Service) Search(ctx context.Context, request SearchRequest) ([]SearchRe
 	if request.Limit <= 0 {
 		request.Limit = 10
 	}
+	if strings.TrimSpace(request.Query) != "" && len(request.QueryEmbedding) == 0 {
+		embeddings, err := s.embedder.Embed(ctx, []string{request.Query})
+		if err != nil {
+			return nil, err
+		}
+		if len(embeddings) > 0 {
+			request.QueryEmbedding = embeddings[0]
+		}
+	}
 	return s.store.Search(ctx, request)
 }

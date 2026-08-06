@@ -9,6 +9,7 @@ type Config struct {
 	Port                    string
 	StoreDriver             string
 	QueueDriver             string
+	MemoryDriver            string
 	DatabaseURL             string
 	RedisURL                string
 	LLMProvider             string
@@ -33,6 +34,7 @@ func Load() Config {
 		Port:                    env("PORT", ":8080"),
 		StoreDriver:             env("STORE_DRIVER", "memory"),
 		QueueDriver:             env("QUEUE_DRIVER", "memory"),
+		MemoryDriver:            env("MEMORY_DRIVER", "memory"),
 		DatabaseURL:             env("DATABASE_URL", "postgres://agent_platform:agent_platform@localhost:5432/agent_platform?sslmode=disable"),
 		RedisURL:                env("REDIS_URL", "redis://localhost:6379/0"),
 		LLMProvider:             env("LLM_PROVIDER", "fake"),

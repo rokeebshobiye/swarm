@@ -1,3 +1,5 @@
+CREATE EXTENSION IF NOT EXISTS vector;
+
 CREATE TABLE IF NOT EXISTS projects (
     id TEXT PRIMARY KEY,
     name TEXT NOT NULL,
@@ -127,10 +129,14 @@ CREATE TABLE IF NOT EXISTS memories (
     content TEXT NOT NULL,
     metadata JSONB NOT NULL DEFAULT '{}',
     embedding JSONB NOT NULL DEFAULT '[]',
+    embedding_vector vector(4),
     created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
+ALTER TABLE memories ADD COLUMN IF NOT EXISTS embedding_vector vector(4);
+
 CREATE INDEX IF NOT EXISTS memories_project_idx ON memories(project_id);
 CREATE INDEX IF NOT EXISTS memories_repository_idx ON memories(repository_id);
 CREATE INDEX IF NOT EXISTS memories_scope_idx ON memories(scope);
+CREATE INDEX IF NOT EXISTS memories_embedding_vector_idx ON memories USING ivfflat (embedding_vector vector_cosine_ops) WITH (lists = 100);

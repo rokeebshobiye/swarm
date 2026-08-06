@@ -40,3 +40,36 @@ func TestServicePutAndSearch(t *testing.T) {
 		t.Fatalf("result count = %d, want 1", len(results))
 	}
 }
+
+func TestServiceEmbedsSearchQuery(t *testing.T) {
+	store := &capturingStore{}
+	service := memory.NewService(store, deterministic.Embedder{})
+
+	_, err := service.Search(context.Background(), memory.SearchRequest{
+		ProjectID: "proj_test",
+		Query:     "modular monolith",
+	})
+	if err != nil {
+		t.Fatalf("search memory: %v", err)
+	}
+	if len(store.request.QueryEmbedding) == 0 {
+		t.Fatal("query embedding is empty")
+	}
+}
+
+type capturingStore struct {
+	request memory.SearchRequest
+}
+
+func (s *capturingStore) Put(_ context.Context, record memory.Record) (memory.Record, error) {
+	return record, nil
+}
+
+func (s *capturingStore) Get(context.Context, string) (memory.Record, error) {
+	return memory.Record{}, nil
+}
+
+func (s *capturingStore) Search(_ context.Context, request memory.SearchRequest) ([]memory.SearchResult, error) {
+	s.request = request
+	return nil, nil
+}

@@ -34,6 +34,7 @@ import (
 	"swarm/packages/memory"
 	"swarm/packages/memory/deterministic"
 	"swarm/packages/memory/memorystore"
+	memorypostgres "swarm/packages/memory/postgresstore"
 )
 
 type App struct {
@@ -74,10 +75,17 @@ func New(ctx context.Context, cfg config.Config) (*App, error) {
 		return nil, err
 	}
 	toolGateway := tools.NewGateway(githubClient, tools.NewAuditLog())
-	memoryService := memory.NewService(memorystore.New(), deterministic.Embedder{})
-	workspaceManager, err := workspace.NewManager(cfg.WorkspaceRoot)
+	memoryStore, memoryCloser, err := buildMemoryStore(ctx, cfg)
 	if err != nil {
 		for _, closer := range compactClosers(storeCloser, queueCloser) {
+			_ = closer.Close()
+		}
+		return nil, err
+	}
+	memoryService := memory.NewService(memoryStore, deterministic.Embedder{})
+	workspaceManager, err := workspace.NewManager(cfg.WorkspaceRoot)
+	if err != nil {
+		for _, closer := range compactClosers(storeCloser, queueCloser, memoryCloser) {
 			_ = closer.Close()
 		}
 		return nil, err
@@ -103,7 +111,7 @@ func New(ctx context.Context, cfg config.Config) (*App, error) {
 		Workspace: workspaceManager,
 		Config:    cfg,
 		Logger:    logger,
-		closers:   compactClosers(storeCloser, queueCloser),
+		closers:   compactClosers(storeCloser, queueCloser, memoryCloser),
 	}, nil
 }
 
@@ -128,6 +136,21 @@ func buildGitHubClient(cfg config.Config) (githubclient.Client, error) {
 		})
 	default:
 		return nil, fmt.Errorf("unsupported GITHUB_CLIENT %q", cfg.GitHubClient)
+	}
+}
+
+func buildMemoryStore(ctx context.Context, cfg config.Config) (memory.Store, io.Closer, error) {
+	switch cfg.MemoryDriver {
+	case "memory":
+		return memorystore.New(), nil, nil
+	case "postgres":
+		store, err := memorypostgres.New(ctx, cfg.DatabaseURL)
+		if err != nil {
+			return nil, nil, err
+		}
+		return store, store, nil
+	default:
+		return nil, nil, fmt.Errorf("unsupported MEMORY_DRIVER %q", cfg.MemoryDriver)
 	}
 }
 

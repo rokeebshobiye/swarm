@@ -175,7 +175,13 @@ Search memory:
 curl 'http://localhost:8080/memory/search?project_id=proj_local&q=modular%20monolith'
 ```
 
-The current MVP uses deterministic local embeddings and lexical search. The database schema includes a `memories` table; pgvector-backed similarity search can replace the local store behind the same service contract.
+The default local mode uses deterministic embeddings and the in-memory memory store. Durable semantic memory is available with Postgres and pgvector:
+
+```text
+MEMORY_DRIVER=postgres
+```
+
+When Postgres memory is enabled, records are stored in the `memories` table with both JSON embedding data and a pgvector `embedding_vector` column. Search requests embed the query and rank results by vector distance while preserving the same memory service contract and HTTP API.
 
 ## Permissions
 

@@ -51,11 +51,12 @@ type PutRequest struct {
 }
 
 type SearchRequest struct {
-	ProjectID    string `json:"project_id"`
-	RepositoryID string `json:"repository_id,omitempty"`
-	Scope        Scope  `json:"scope,omitempty"`
-	Query        string `json:"query"`
-	Limit        int    `json:"limit,omitempty"`
+	ProjectID      string    `json:"project_id"`
+	RepositoryID   string    `json:"repository_id,omitempty"`
+	Scope          Scope     `json:"scope,omitempty"`
+	Query          string    `json:"query"`
+	QueryEmbedding []float32 `json:"query_embedding,omitempty"`
+	Limit          int       `json:"limit,omitempty"`
 }
 
 type SearchResult struct {
