@@ -159,8 +159,9 @@ Provider credentials are optional. For example:
 LLM_PROVIDER=openai OPENAI_API_KEY=... go run ./apps/api/cmd
 ~~~
 
-The router has a fake fallback route. The active deterministic agents do not yet
-invoke the LLM router; provider-backed execution is a future path.
+The implementation agents use the selected LLM route to generate structured file
+changes. Fake fallback responses are rejected when they do not contain valid file
+changes.
 
 ## Authentication
 

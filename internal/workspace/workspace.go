@@ -1,6 +1,7 @@
 package workspace
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -147,6 +148,41 @@ func (w *Workspace) ReadFile(relativePath string) ([]byte, error) {
 		return nil, err
 	}
 	return os.ReadFile(path)
+}
+
+func (w *Workspace) Snapshot() (string, error) {
+	var builder strings.Builder
+	files := 0
+	err := filepath.WalkDir(w.Path, func(path string, entry os.DirEntry, walkErr error) error {
+		if walkErr != nil {
+			return walkErr
+		}
+		if entry.IsDir() {
+			if entry.Name() == ".git" || entry.Name() == "node_modules" || entry.Name() == "dist" || entry.Name() == "build" {
+				return filepath.SkipDir
+			}
+			return nil
+		}
+		if files >= 80 || builder.Len() >= 120000 {
+			return nil
+		}
+		content, err := os.ReadFile(path)
+		if err != nil || bytes.IndexByte(content, 0) >= 0 {
+			return nil
+		}
+		relative, err := filepath.Rel(w.Path, path)
+		if err != nil {
+			return err
+		}
+		builder.WriteString("\n--- ")
+		builder.WriteString(filepath.ToSlash(relative))
+		builder.WriteString(" ---\n")
+		builder.Write(content)
+		builder.WriteByte('\n')
+		files++
+		return nil
+	})
+	return builder.String(), err
 }
 
 func (w *Workspace) WriteFile(relativePath string, content []byte) error {

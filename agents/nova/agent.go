@@ -6,6 +6,7 @@ import (
 	"net/url"
 	"strings"
 
+	"swarm/internal/coding"
 	"swarm/internal/tools"
 	"swarm/internal/workspace"
 	agentsdk "swarm/packages/agent-sdk"
@@ -16,6 +17,7 @@ import (
 type Agent struct {
 	WorkspaceManager *workspace.Manager
 	ToolGateway      *tools.Gateway
+	Coder            *coding.Coder
 }
 
 func (Agent) Name() string {
@@ -48,15 +50,7 @@ func (a Agent) Execute(ctx context.Context, task agentsdk.Task) (agentsdk.Result
 }
 
 func (a Agent) executeWithWorkspace(ctx context.Context, task agentsdk.Task, repository string, branch string) (agentsdk.Result, error) {
-	targetFile, _ := task.Input["target_file"].(string)
-	if targetFile == "" {
-		targetFile = "docs/nova-implementation.md"
-	}
 	requirement, _ := task.Input["requirement"].(string)
-	content, _ := task.Input["content"].(string)
-	if content == "" {
-		content = fmt.Sprintf("# Nova Implementation Notes\n\nRequirement:\n\n%s\n\nStatus: deterministic MVP implementation pass completed.\n", requirement)
-	}
 
 	ws, err := a.WorkspaceManager.Checkout(ctx, workspace.CheckoutRequest{
 		WorkflowID:    workspaceID(task),
@@ -67,7 +61,28 @@ func (a Agent) executeWithWorkspace(ctx context.Context, task agentsdk.Task, rep
 	if err != nil {
 		return agentsdk.Result{}, err
 	}
-	if err := ws.WriteFile(targetFile, []byte(content)); err != nil {
+	var changes []coding.Change
+	if a.Coder != nil {
+		generated, generateErr := a.Coder.Implement(ctx, ws, requirement)
+		if generateErr != nil {
+			return agentsdk.Result{}, generateErr
+		}
+		changes = generated.Files
+	} else {
+		targetFile, _ := task.Input["target_file"].(string)
+		if targetFile == "" {
+			targetFile = "docs/nova-implementation.md"
+		}
+		content, _ := task.Input["content"].(string)
+		if content == "" {
+			content = fmt.Sprintf("# Nova Implementation Notes\n\nRequirement:\n\n%s\n\nStatus: deterministic MVP implementation pass completed.\n", requirement)
+		}
+		if err := ws.WriteFile(targetFile, []byte(content)); err != nil {
+			return agentsdk.Result{}, err
+		}
+		changes = []coding.Change{{Path: targetFile, Content: content}}
+	}
+	if err := validateChanges(requirement, changes); err != nil {
 		return agentsdk.Result{}, err
 	}
 
@@ -95,9 +110,9 @@ func (a Agent) executeWithWorkspace(ctx context.Context, task agentsdk.Task, rep
 			"path":   ws.Path,
 			"branch": ws.Branch,
 		},
-		"changed_file": targetFile,
-		"commit_sha":   commitSHA,
-		"test_output":  testOutput,
+		"changed_files": changePaths(changes),
+		"commit_sha":    commitSHA,
+		"test_output":   testOutput,
 	}
 	artifacts := []agentsdk.Artifact{
 		{
@@ -112,7 +127,7 @@ func (a Agent) executeWithWorkspace(ctx context.Context, task agentsdk.Task, rep
 	}
 
 	if a.ToolGateway != nil {
-		pr, published, err := a.publishPullRequest(ctx, task, targetFile, content)
+		pr, published, err := a.publishPullRequest(ctx, task, changes)
 		if err != nil {
 			return agentsdk.Result{}, err
 		}
@@ -136,13 +151,13 @@ func (a Agent) executeWithWorkspace(ctx context.Context, task agentsdk.Task, rep
 		TaskID:    task.ID,
 		Agent:     "nova",
 		Status:    "succeeded",
-		Summary:   fmt.Sprintf("Nova updated %s and committed workspace changes.", targetFile),
+		Summary:   fmt.Sprintf("Nova updated %d repository file(s) and committed workspace changes.", len(changes)),
 		Outputs:   outputs,
 		Artifacts: artifacts,
 	}, nil
 }
 
-func (a Agent) publishPullRequest(ctx context.Context, task agentsdk.Task, targetFile string, content string) (githubclient.PullRequest, bool, error) {
+func (a Agent) publishPullRequest(ctx context.Context, task agentsdk.Task, changes []coding.Change) (githubclient.PullRequest, bool, error) {
 	repository, ok := repositoryRef(task)
 	if !ok {
 		return githubclient.PullRequest{}, false, nil
@@ -172,13 +187,15 @@ func (a Agent) publishPullRequest(ctx context.Context, task agentsdk.Task, targe
 	}); err != nil {
 		return githubclient.PullRequest{}, false, err
 	}
+	files := make([]githubclient.CommitFile, 0, len(changes))
+	for _, change := range changes {
+		files = append(files, githubclient.CommitFile{Path: change.Path, Content: change.Content})
+	}
 	if _, err := a.ToolGateway.CreateCommit(ctx, invocation, githubclient.CreateCommitRequest{
 		Repository: repository,
 		Branch:     branch,
 		Message:    "Nova implementation",
-		Files: []githubclient.CommitFile{
-			{Path: targetFile, Content: content},
-		},
+		Files:      files,
 	}); err != nil {
 		return githubclient.PullRequest{}, false, err
 	}
@@ -193,6 +210,34 @@ func (a Agent) publishPullRequest(ctx context.Context, task agentsdk.Task, targe
 		return githubclient.PullRequest{}, false, err
 	}
 	return pr, true, nil
+}
+
+func changePaths(changes []coding.Change) []string {
+	paths := make([]string, 0, len(changes))
+	for _, change := range changes {
+		paths = append(paths, change.Path)
+	}
+	return paths
+}
+
+func validateChanges(requirement string, changes []coding.Change) error {
+	if len(changes) == 0 {
+		return fmt.Errorf("implementation produced no files")
+	}
+	frontend := strings.Contains(strings.ToLower(requirement), "landing page") ||
+		strings.Contains(strings.ToLower(requirement), "frontend") ||
+		strings.Contains(strings.ToLower(requirement), "responsive") ||
+		strings.Contains(strings.ToLower(requirement), "ui")
+	if !frontend {
+		return nil
+	}
+	for _, change := range changes {
+		lower := strings.ToLower(change.Path)
+		if strings.HasSuffix(lower, ".html") || strings.HasSuffix(lower, ".css") || strings.HasSuffix(lower, ".js") || strings.HasSuffix(lower, ".jsx") || strings.HasSuffix(lower, ".ts") || strings.HasSuffix(lower, ".tsx") || strings.HasSuffix(lower, ".vue") || strings.HasSuffix(lower, ".svelte") {
+			return nil
+		}
+	}
+	return fmt.Errorf("frontend implementation changed documentation only; refusing to publish PR")
 }
 
 func repositoryRef(task agentsdk.Task) (githubclient.RepositoryRef, bool) {

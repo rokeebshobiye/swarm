@@ -17,6 +17,7 @@ import (
 	novaagent "swarm/agents/nova"
 	sentinelagent "swarm/agents/sentinel"
 	"swarm/internal/agents"
+	"swarm/internal/coding"
 	"swarm/internal/domain"
 	"swarm/internal/orion"
 	"swarm/internal/platform/config"
@@ -117,8 +118,8 @@ func newWithGitHubClient(ctx context.Context, cfg config.Config, githubClient gi
 	}
 	registry := agents.NewRegistry(
 		atlasagent.Agent{WorkspaceManager: workspaceManager, Analyzer: workspace.NewAnalyzer()},
-		novaagent.Agent{WorkspaceManager: workspaceManager, ToolGateway: toolGateway},
-		lunaagent.Agent{WorkspaceManager: workspaceManager},
+		novaagent.Agent{WorkspaceManager: workspaceManager, ToolGateway: toolGateway, Coder: coding.New(llmRouter)},
+		lunaagent.Agent{WorkspaceManager: workspaceManager, Coder: coding.New(llmRouter)},
 		sentinelagent.Agent{WorkspaceManager: workspaceManager},
 		forgeagent.Agent{WorkspaceManager: workspaceManager, Analyzer: workspace.NewAnalyzer()},
 		hermesagent.Agent{WorkspaceManager: workspaceManager},
@@ -271,7 +272,7 @@ func modelFor(provider string, capability string, override string) string {
 		}
 		return "gpt-5"
 	case "anthropic":
-		return "claude-sonnet"
+		return "claude-sonnet-5"
 	case "google":
 		return "gemini-pro"
 	default:

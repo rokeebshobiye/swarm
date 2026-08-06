@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"strings"
 
+	"swarm/internal/coding"
 	"swarm/internal/workspace"
 	agentsdk "swarm/packages/agent-sdk"
 )
@@ -13,6 +14,7 @@ import (
 // Agent represents the Luna frontend engineering agent.
 type Agent struct {
 	WorkspaceManager *workspace.Manager
+	Coder            *coding.Coder
 }
 
 func (Agent) Name() string {
@@ -49,15 +51,7 @@ func (a Agent) Execute(ctx context.Context, task agentsdk.Task) (agentsdk.Result
 }
 
 func (a Agent) executeWithWorkspace(ctx context.Context, task agentsdk.Task, repository string, branch string) (agentsdk.Result, error) {
-	targetFile, _ := task.Input["ui_file"].(string)
-	if targetFile == "" {
-		targetFile = "frontend/luna-component.md"
-	}
 	requirement, _ := task.Input["requirement"].(string)
-	content, _ := task.Input["ui_content"].(string)
-	if content == "" {
-		content = fmt.Sprintf("# Luna UI Notes\n\nRequirement:\n\n%s\n\nStatus: deterministic MVP frontend implementation pass completed.\n", requirement)
-	}
 
 	ws, err := a.WorkspaceManager.Checkout(ctx, workspace.CheckoutRequest{
 		WorkflowID:    workspaceID(task),
@@ -68,8 +62,29 @@ func (a Agent) executeWithWorkspace(ctx context.Context, task agentsdk.Task, rep
 	if err != nil {
 		return agentsdk.Result{}, err
 	}
-	if err := ws.WriteFile(targetFile, []byte(content)); err != nil {
-		return agentsdk.Result{}, err
+	var changes []coding.Change
+	if a.Coder != nil {
+		generated, generateErr := a.Coder.Implement(ctx, ws, requirement)
+		if generateErr != nil {
+			return agentsdk.Result{}, generateErr
+		}
+		if !hasFrontendChange(generated.Files) {
+			return agentsdk.Result{}, fmt.Errorf("frontend implementation changed documentation only")
+		}
+		changes = generated.Files
+	} else {
+		targetFile, _ := task.Input["ui_file"].(string)
+		if targetFile == "" {
+			targetFile = "frontend/luna-component.md"
+		}
+		content, _ := task.Input["ui_content"].(string)
+		if content == "" {
+			content = fmt.Sprintf("# Luna UI Notes\n\nRequirement:\n\n%s\n\nStatus: deterministic MVP frontend implementation pass completed.\n", requirement)
+		}
+		if err := ws.WriteFile(targetFile, []byte(content)); err != nil {
+			return agentsdk.Result{}, err
+		}
+		changes = []coding.Change{{Path: targetFile, Content: content}}
 	}
 
 	diff, err := ws.Diff(ctx)
@@ -90,9 +105,9 @@ func (a Agent) executeWithWorkspace(ctx context.Context, task agentsdk.Task, rep
 		TaskID:  task.ID,
 		Agent:   "luna",
 		Status:  "succeeded",
-		Summary: fmt.Sprintf("Luna updated frontend file %s and committed workspace changes.", targetFile),
+		Summary: fmt.Sprintf("Luna updated %d frontend file(s) and committed workspace changes.", len(changes)),
 		Outputs: map[string]any{
-			"changed_files": []string{targetFile},
+			"changed_files": changePaths(changes),
 			"commit_sha":    commitSHA,
 			"check_output":  checkOutput,
 		},
@@ -104,11 +119,29 @@ func (a Agent) executeWithWorkspace(ctx context.Context, task agentsdk.Task, rep
 				Data: map[string]any{
 					"diff":       diff,
 					"commit_sha": commitSHA,
-					"file":       targetFile,
+					"files":      changePaths(changes),
 				},
 			},
 		},
 	}, nil
+}
+
+func hasFrontendChange(changes []coding.Change) bool {
+	for _, change := range changes {
+		lower := strings.ToLower(change.Path)
+		if strings.HasSuffix(lower, ".html") || strings.HasSuffix(lower, ".css") || strings.HasSuffix(lower, ".js") || strings.HasSuffix(lower, ".jsx") || strings.HasSuffix(lower, ".ts") || strings.HasSuffix(lower, ".tsx") || strings.HasSuffix(lower, ".vue") || strings.HasSuffix(lower, ".svelte") {
+			return true
+		}
+	}
+	return false
+}
+
+func changePaths(changes []coding.Change) []string {
+	paths := make([]string, 0, len(changes))
+	for _, change := range changes {
+		paths = append(paths, change.Path)
+	}
+	return paths
 }
 
 func workspaceID(task agentsdk.Task) string {

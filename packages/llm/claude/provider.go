@@ -15,6 +15,7 @@ import (
 )
 
 const defaultBaseURL = "https://api.anthropic.com/v1"
+const defaultMaxTokens = 16384
 
 type Provider struct {
 	APIKey     string
@@ -32,12 +33,13 @@ func (p Provider) Generate(ctx context.Context, request llm.GenerateRequest, rou
 	}
 	payload := map[string]any{
 		"model":      route.Model,
-		"max_tokens": 4096,
+		"max_tokens": defaultMaxTokens,
 		"messages":   anthropicMessages(request.Messages),
 	}
 	var response struct {
-		ID      string `json:"id"`
-		Content []struct {
+		ID         string `json:"id"`
+		StopReason string `json:"stop_reason"`
+		Content    []struct {
 			Type string `json:"type"`
 			Text string `json:"text"`
 		} `json:"content"`
@@ -55,7 +57,7 @@ func (p Provider) Generate(ctx context.Context, request llm.GenerateRequest, rou
 		Content:          anthropicText(response.Content),
 		PromptTokens:     response.Usage.InputTokens,
 		CompletionTokens: response.Usage.OutputTokens,
-		Metadata:         map[string]any{"message_id": response.ID},
+		Metadata:         map[string]any{"message_id": response.ID, "stop_reason": response.StopReason},
 	}, nil
 }
 

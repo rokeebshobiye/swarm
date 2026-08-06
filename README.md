@@ -553,7 +553,7 @@ Forge can perform a deterministic MVP deployment readiness review when task inpu
 
 Forge inspects Docker, Kubernetes, Terraform, and GitHub Actions files, runs `go test ./...` when a `go.mod` file is present, flags deployment-readiness gaps, and emits a `deployment_readiness` artifact.
 
-Luna can perform a deterministic MVP frontend update when task input includes repository context:
+Luna performs a provider-backed frontend update when task input includes repository context:
 
 ```json
 {
