@@ -75,7 +75,7 @@ func New(ctx context.Context, cfg config.Config) (*App, error) {
 	}
 	registry := agents.NewRegistry(
 		atlasagent.Agent{WorkspaceManager: workspaceManager, Analyzer: workspace.NewAnalyzer()},
-		novaagent.Agent{},
+		novaagent.Agent{WorkspaceManager: workspaceManager},
 		lunaagent.Agent{},
 		sentinelagent.Agent{},
 		forgeagent.Agent{},

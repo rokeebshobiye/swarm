@@ -293,3 +293,16 @@ Atlas consumes this repository context automatically when an architecture task i
   "branch": "agent/wf_local/change"
 }
 ```
+
+Nova can perform a deterministic MVP repository edit when task input includes repository context:
+
+```json
+{
+  "repository": "/path/to/local/git/repo",
+  "branch": "agent/wf_local/change",
+  "target_file": "docs/result.md",
+  "content": "# Result\n\nImplemented by Nova.\n"
+}
+```
+
+Nova writes inside a workflow-scoped workspace, captures a diff artifact, runs `go test ./...` when a `go.mod` file is present, and commits the workspace changes.

@@ -26,6 +26,8 @@ type GitHubIssueEvent struct {
 	RepositoryID string `json:"repository_id,omitempty"`
 	Repository   string `json:"repository,omitempty"`
 	Branch       string `json:"branch,omitempty"`
+	TargetFile   string `json:"target_file,omitempty"`
+	Content      string `json:"content,omitempty"`
 	IssueNumber  int    `json:"issue_number"`
 	Title        string `json:"title"`
 	Body         string `json:"body"`
@@ -82,6 +84,12 @@ func (s *Service) HandleGitHubIssueOpened(ctx context.Context, event GitHubIssue
 	}
 	if event.Branch != "" {
 		commonInput["branch"] = event.Branch
+	}
+	if event.TargetFile != "" {
+		commonInput["target_file"] = event.TargetFile
+	}
+	if event.Content != "" {
+		commonInput["content"] = event.Content
 	}
 
 	atlasTask := s.newTask(workflow, shared.AgentAtlas, "architecture.analysis", "Analyse requirement and produce implementation plan", shared.TaskStatusQueued, commonInput, now)
