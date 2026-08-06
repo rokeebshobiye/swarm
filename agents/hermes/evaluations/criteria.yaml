@@ -1,0 +1,7 @@
+criteria:
+  - id: accuracy
+    description: Documents only verified behaviour and changes.
+  - id: consistency
+    description: Uses established project terminology and structure.
+  - id: traceability
+    description: Links updates to implementation evidence.

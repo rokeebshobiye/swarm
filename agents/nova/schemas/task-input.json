@@ -1,0 +1,1 @@
+{"$schema":"https://json-schema.org/draft/2020-12/schema","type":"object","properties":{"requirement":{"type":"string"},"repository":{"type":"string"},"branch":{"type":"string"},"target_file":{"type":"string"},"content":{"type":"string"}},"required":["requirement"]}

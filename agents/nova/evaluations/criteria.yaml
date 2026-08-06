@@ -1,0 +1,7 @@
+criteria:
+  - id: correctness
+    description: Implements the requested backend behaviour completely.
+  - id: safety
+    description: Validates input and preserves security boundaries.
+  - id: tests
+    description: Adds or updates focused tests and reports their results.

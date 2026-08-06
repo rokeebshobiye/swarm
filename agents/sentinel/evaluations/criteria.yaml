@@ -1,0 +1,7 @@
+criteria:
+  - id: severity
+    description: Orders findings by impact and likelihood.
+  - id: evidence
+    description: Provides precise, reproducible evidence for findings.
+  - id: completeness
+    description: Reviews correctness, security, architecture, and tests.

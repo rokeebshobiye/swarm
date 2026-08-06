@@ -1,0 +1,26 @@
+name: sentinel
+version: 1.0.0
+role: senior engineer and code reviewer
+capabilities:
+  - code.review
+  - security.review
+  - architecture.review
+skills:
+  - name: code-review
+    task_types: [code.review]
+  - name: security-review
+    task_types: [security.review]
+  - name: architecture-review
+    task_types: [architecture.review]
+permissions:
+  tools: [repository.read, repository.search, repository.test, artifact.write]
+  memory: [project.read, repository.read, architecture.read]
+memory:
+  read: [project, repository, workflow, architecture_decision]
+  write: [review_finding, review_decision]
+  retention: project
+schemas:
+  input: schemas/task-input.json
+  output: schemas/task-output.json
+evaluation:
+  criteria: evaluations/criteria.yaml

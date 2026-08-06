@@ -1,0 +1,26 @@
+name: hermes
+version: 1.0.0
+role: documentation engineer
+capabilities:
+  - documentation.update
+  - changelog.generate
+  - adr.update
+skills:
+  - name: documentation-update
+    task_types: [documentation.update]
+  - name: changelog-generation
+    task_types: [changelog.generate]
+  - name: architecture-record
+    task_types: [adr.update]
+permissions:
+  tools: [repository.read, repository.write, repository.test, artifact.write]
+  memory: [project.read, repository.read, documentation.write]
+memory:
+  read: [project, repository, workflow]
+  write: [documentation_update, architecture_record, changelog]
+  retention: project
+schemas:
+  input: schemas/task-input.json
+  output: schemas/task-output.json
+evaluation:
+  criteria: evaluations/criteria.yaml

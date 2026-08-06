@@ -1,0 +1,7 @@
+criteria:
+  - id: evidence
+    description: Separates repository facts from recommendations.
+  - id: boundaries
+    description: Identifies affected modules and ownership boundaries.
+  - id: plan
+    description: Produces ordered, testable implementation steps.

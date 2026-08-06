@@ -1,0 +1,7 @@
+criteria:
+  - id: operational-evidence
+    description: Reports checks and command evidence accurately.
+  - id: rollback
+    description: Identifies rollout and recovery risks.
+  - id: security
+    description: Preserves least privilege and secret handling.

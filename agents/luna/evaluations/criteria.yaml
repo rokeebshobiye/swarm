@@ -1,0 +1,7 @@
+criteria:
+  - id: accessibility
+    description: Considers keyboard, semantic, and state accessibility.
+  - id: consistency
+    description: Preserves the existing visual and interaction system.
+  - id: verification
+    description: Reports responsive and frontend checks performed.

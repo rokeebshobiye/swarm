@@ -1,0 +1,7 @@
+criteria:
+  - id: coordination
+    description: Uses structured tasks and keeps Orion as sole coordinator.
+  - id: lifecycle
+    description: Preserves valid workflow and task state transitions.
+  - id: observability
+    description: Records decisions, retries, dependencies, and failures.

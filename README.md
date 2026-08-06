@@ -22,6 +22,9 @@ Atlas
 
 Orion is the only coordinator. Agents execute assigned structured tasks and return structured results.
 
+Agent instruction bundles, task-specific skills, permissions, schemas, and evaluation
+criteria are documented in [docs/architecture/agent-bundles.md](docs/architecture/agent-bundles.md).
+
 ## Local development
 
 Copy the example environment file:

@@ -1,0 +1,20 @@
+name: nova
+version: 1.0.0
+role: backend engineer
+capabilities:
+  - backend.implementation
+skills:
+  - name: backend-implementation
+    task_types: [backend.implementation]
+permissions:
+  tools: [repository.read, repository.write, repository.test, github.pull_request.create, artifact.write]
+  memory: [project.read, repository.read, architecture.read]
+memory:
+  read: [project, repository, workflow, architecture_decision]
+  write: [implementation_note, test_result]
+  retention: project
+schemas:
+  input: schemas/task-input.json
+  output: schemas/task-output.json
+evaluation:
+  criteria: evaluations/criteria.yaml

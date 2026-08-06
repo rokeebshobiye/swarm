@@ -1,0 +1,23 @@
+name: luna
+version: 1.0.0
+role: frontend engineer
+capabilities:
+  - frontend.implementation
+  - ui.review
+skills:
+  - name: frontend-implementation
+    task_types: [frontend.implementation]
+  - name: ui-review
+    task_types: [ui.review]
+permissions:
+  tools: [repository.read, repository.write, repository.test, artifact.write]
+  memory: [project.read, repository.read, ux.write]
+memory:
+  read: [project, repository, workflow]
+  write: [ui_decision, implementation_note]
+  retention: project
+schemas:
+  input: schemas/task-input.json
+  output: schemas/task-output.json
+evaluation:
+  criteria: evaluations/criteria.yaml

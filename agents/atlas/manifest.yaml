@@ -1,0 +1,23 @@
+name: atlas
+version: 1.0.0
+role: software architect
+capabilities:
+  - architecture.analysis
+  - implementation.planning
+skills:
+  - name: architecture-analysis
+    task_types: [architecture.analysis]
+  - name: implementation-planning
+    task_types: [implementation.planning]
+permissions:
+  tools: [repository.read, repository.search, memory.read, artifact.write]
+  memory: [project.read, repository.read, architecture.write]
+memory:
+  read: [project, repository, workflow]
+  write: [architecture_decision, implementation_plan]
+  retention: project
+schemas:
+  input: schemas/task-input.json
+  output: schemas/task-output.json
+evaluation:
+  criteria: evaluations/criteria.yaml

@@ -23,6 +23,7 @@ import (
 	"swarm/internal/runtime"
 	"swarm/internal/tools"
 	"swarm/internal/workspace"
+	agentbundle "swarm/packages/agent-sdk/bundle"
 	githubclient "swarm/packages/github-client"
 	githubfake "swarm/packages/github-client/fake"
 	"swarm/packages/github-client/githubapp"
@@ -46,6 +47,7 @@ type App struct {
 	LLM       *llm.Router
 	Tools     *tools.Gateway
 	Memory    *memory.Service
+	Bundles   *agentbundle.Catalog
 	Workspace *workspace.Manager
 	Config    config.Config
 	Logger    *slog.Logger
@@ -64,6 +66,13 @@ func New(ctx context.Context, cfg config.Config) (*App, error) {
 			_ = storeCloser.Close()
 		}
 		return nil, err
+	}
+	bundleCatalog, err := agents.NewBundleCatalog()
+	if err != nil {
+		for _, closer := range compactClosers(storeCloser, queueCloser) {
+			_ = closer.Close()
+		}
+		return nil, fmt.Errorf("load agent bundles: %w", err)
 	}
 
 	llmRouter := buildLLMRouter(cfg)
@@ -108,6 +117,7 @@ func New(ctx context.Context, cfg config.Config) (*App, error) {
 		LLM:       llmRouter,
 		Tools:     toolGateway,
 		Memory:    memoryService,
+		Bundles:   bundleCatalog,
 		Workspace: workspaceManager,
 		Config:    cfg,
 		Logger:    logger,

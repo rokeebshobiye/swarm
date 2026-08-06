@@ -1,0 +1,27 @@
+name: orion
+version: 1.0.0
+role: engineering manager and orchestrator
+capabilities:
+  - workflow.intake
+  - task.assignment
+  - workflow.control
+  - failure.recovery
+skills:
+  - name: issue-intake
+    task_types: [github.issue.opened]
+  - name: workflow-control
+    task_types: [workflow.control]
+  - name: failure-recovery
+    task_types: [workflow.retry]
+permissions:
+  tools: [workflow.read, workflow.write, task.create, task.retry, event.write, artifact.write]
+  memory: [project.read, repository.read, workflow.read, workflow.write]
+memory:
+  read: [project, repository, workflow]
+  write: [workflow_state, task_assignment, failure_record]
+  retention: project
+schemas:
+  input: schemas/task-input.json
+  output: schemas/task-output.json
+evaluation:
+  criteria: evaluations/criteria.yaml
