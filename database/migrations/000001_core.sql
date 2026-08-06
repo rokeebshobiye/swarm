@@ -1,0 +1,114 @@
+CREATE TABLE IF NOT EXISTS projects (
+    id UUID PRIMARY KEY,
+    name TEXT NOT NULL,
+    slug TEXT NOT NULL UNIQUE,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS repositories (
+    id UUID PRIMARY KEY,
+    project_id UUID NOT NULL REFERENCES projects(id),
+    provider TEXT NOT NULL,
+    owner TEXT NOT NULL,
+    name TEXT NOT NULL,
+    default_branch TEXT NOT NULL,
+    external_id TEXT,
+    clone_url TEXT NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    UNIQUE(provider, owner, name)
+);
+
+CREATE TABLE IF NOT EXISTS workflows (
+    id UUID PRIMARY KEY,
+    project_id UUID NOT NULL,
+    repository_id UUID,
+    type TEXT NOT NULL,
+    status TEXT NOT NULL,
+    current_state TEXT NOT NULL,
+    source_event JSONB NOT NULL DEFAULT '{}',
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS tasks (
+    id UUID PRIMARY KEY,
+    workflow_id UUID NOT NULL,
+    project_id UUID NOT NULL,
+    repository_id UUID,
+    assigned_agent TEXT NOT NULL,
+    task_type TEXT NOT NULL,
+    status TEXT NOT NULL,
+    priority TEXT NOT NULL DEFAULT 'normal',
+    input JSONB NOT NULL,
+    output JSONB,
+    error JSONB,
+    attempt_count INT NOT NULL DEFAULT 0,
+    max_attempts INT NOT NULL DEFAULT 3,
+    leased_by TEXT,
+    leased_until TIMESTAMPTZ,
+    started_at TIMESTAMPTZ,
+    completed_at TIMESTAMPTZ,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS task_dependencies (
+    task_id UUID NOT NULL,
+    depends_on_task_id UUID NOT NULL,
+    PRIMARY KEY (task_id, depends_on_task_id)
+);
+
+CREATE TABLE IF NOT EXISTS events (
+    id UUID PRIMARY KEY,
+    project_id UUID,
+    repository_id UUID,
+    workflow_id UUID,
+    task_id UUID,
+    type TEXT NOT NULL,
+    source TEXT NOT NULL,
+    payload JSONB NOT NULL,
+    occurred_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS artifacts (
+    id UUID PRIMARY KEY,
+    project_id UUID NOT NULL,
+    repository_id UUID,
+    workflow_id UUID,
+    task_id UUID,
+    type TEXT NOT NULL,
+    name TEXT NOT NULL,
+    uri TEXT NOT NULL,
+    metadata JSONB NOT NULL DEFAULT '{}',
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS agent_runs (
+    id UUID PRIMARY KEY,
+    task_id UUID NOT NULL,
+    agent_name TEXT NOT NULL,
+    status TEXT NOT NULL,
+    started_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    completed_at TIMESTAMPTZ,
+    llm_provider TEXT,
+    llm_model TEXT,
+    prompt_tokens INT,
+    completion_tokens INT,
+    cost_usd NUMERIC(12, 6),
+    error JSONB
+);
+
+CREATE TABLE IF NOT EXISTS tool_invocations (
+    id UUID PRIMARY KEY,
+    agent_run_id UUID NOT NULL,
+    tool_name TEXT NOT NULL,
+    input JSONB NOT NULL,
+    output JSONB,
+    status TEXT NOT NULL,
+    started_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    completed_at TIMESTAMPTZ,
+    error JSONB
+);
+

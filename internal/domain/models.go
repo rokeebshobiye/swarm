@@ -1,0 +1,23 @@
+package domain
+
+import (
+	"time"
+
+	"swarm/packages/agent-sdk"
+)
+
+type Workflow struct {
+	ID           string         `json:"id"`
+	ProjectID    string         `json:"project_id"`
+	RepositoryID string         `json:"repository_id,omitempty"`
+	Type         string         `json:"type"`
+	Status       string         `json:"status"`
+	CurrentState string         `json:"current_state"`
+	SourceEvent  map[string]any `json:"source_event,omitempty"`
+	CreatedAt    time.Time      `json:"created_at"`
+	UpdatedAt    time.Time      `json:"updated_at"`
+}
+
+type Task = agentsdk.Task
+type Result = agentsdk.Result
+type Artifact = agentsdk.Artifact

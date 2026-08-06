@@ -1,6 +1,10 @@
 package agentsdk
 
+import "context"
+
 // Agent is implemented by all platform agents.
 type Agent interface {
-	Run(Context) error
+	Name() string
+	Capabilities() []string
+	Execute(context.Context, Task) (Result, error)
 }

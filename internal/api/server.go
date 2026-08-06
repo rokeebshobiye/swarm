@@ -1,0 +1,78 @@
+package api
+
+import (
+	"encoding/json"
+	"net/http"
+
+	"swarm/internal/app"
+	"swarm/internal/orion"
+)
+
+type Server struct {
+	app *app.App
+	mux *http.ServeMux
+}
+
+func NewServer(app *app.App) *Server {
+	server := &Server{app: app, mux: http.NewServeMux()}
+	server.routes()
+	return server
+}
+
+func (s *Server) Handler() http.Handler {
+	return s.mux
+}
+
+func (s *Server) routes() {
+	s.mux.HandleFunc("GET /healthz", s.health)
+	s.mux.HandleFunc("POST /mock/github/issues/opened", s.githubIssueOpened)
+	s.mux.HandleFunc("GET /workflows/{id}", s.getWorkflow)
+	s.mux.HandleFunc("GET /tasks/{id}", s.getTask)
+}
+
+func (s *Server) health(w http.ResponseWriter, _ *http.Request) {
+	writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
+}
+
+func (s *Server) githubIssueOpened(w http.ResponseWriter, r *http.Request) {
+	var event orion.GitHubIssueEvent
+	if err := json.NewDecoder(r.Body).Decode(&event); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+		return
+	}
+
+	result, err := s.app.Orion.HandleGitHubIssueOpened(r.Context(), event)
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+		return
+	}
+
+	writeJSON(w, http.StatusCreated, result)
+}
+
+func (s *Server) getWorkflow(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	workflow, err := s.app.Store.GetWorkflow(r.Context(), id)
+	if err != nil {
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": "workflow not found"})
+		return
+	}
+	tasks, _ := s.app.Store.ListTasksByWorkflow(r.Context(), workflow.ID)
+	writeJSON(w, http.StatusOK, map[string]any{"workflow": workflow, "tasks": tasks})
+}
+
+func (s *Server) getTask(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	task, err := s.app.Store.GetTask(r.Context(), id)
+	if err != nil {
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": "task not found"})
+		return
+	}
+	writeJSON(w, http.StatusOK, task)
+}
+
+func writeJSON(w http.ResponseWriter, status int, body any) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(body)
+}
