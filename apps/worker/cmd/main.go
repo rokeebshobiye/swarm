@@ -22,6 +22,11 @@ func main() {
 	defer application.Close()
 
 	log.Println("worker service starting")
+	go func() {
+		if err := application.Scheduler.Run(ctx); err != nil {
+			application.Logger.Error("scheduler stopped", "error", err)
+		}
+	}()
 	if err := application.Worker.Run(ctx); err != nil {
 		log.Fatalf("worker service failed: %v", err)
 	}

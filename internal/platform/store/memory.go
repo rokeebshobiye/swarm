@@ -4,8 +4,10 @@ import (
 	"context"
 	"errors"
 	"sync"
+	"time"
 
 	"swarm/internal/domain"
+	"swarm/packages/shared"
 )
 
 var ErrNotFound = errors.New("not found")
@@ -83,6 +85,22 @@ func (s *MemoryStore) ListTasksByWorkflow(_ context.Context, workflowID string) 
 		if task.WorkflowID == workflowID {
 			tasks = append(tasks, task)
 		}
+	}
+	return tasks, nil
+}
+
+func (s *MemoryStore) ListRetryScheduledTasksDue(_ context.Context, dueAt time.Time) ([]domain.Task, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	tasks := make([]domain.Task, 0)
+	for _, task := range s.tasks {
+		if task.Status != shared.TaskStatusRetryScheduled || task.RetryAfter == nil {
+			continue
+		}
+		if task.RetryAfter.After(dueAt) {
+			continue
+		}
+		tasks = append(tasks, task)
 	}
 	return tasks, nil
 }

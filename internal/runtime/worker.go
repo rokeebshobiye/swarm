@@ -182,21 +182,6 @@ func (w *Worker) handleTaskFailure(ctx context.Context, workflow domain.Workflow
 		})); err != nil {
 			return err
 		}
-
-		task.Status = shared.TaskStatusQueued
-		task.UpdatedAt = time.Now().UTC()
-		if _, err := w.store.UpdateTask(ctx, task); err != nil {
-			return err
-		}
-		if err := w.queue.PublishTask(ctx, task.ID); err != nil {
-			return err
-		}
-		if _, err := w.store.CreateEvent(ctx, domain.NewEvent(domain.EventTaskQueued, "worker", workflow, task.ID, map[string]any{
-			"agent": task.Agent,
-			"retry": true,
-		})); err != nil {
-			return err
-		}
 		return failure
 	}
 

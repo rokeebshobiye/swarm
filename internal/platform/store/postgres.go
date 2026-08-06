@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -128,6 +129,31 @@ func (s *PostgresStore) ListTasksByWorkflow(ctx context.Context, workflowID stri
 		WHERE workflow_id = $1
 		ORDER BY created_at ASC
 	`, workflowID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	tasks := make([]domain.Task, 0)
+	for rows.Next() {
+		task, err := scanTask(rows)
+		if err != nil {
+			return nil, err
+		}
+		tasks = append(tasks, task)
+	}
+	return tasks, rows.Err()
+}
+
+func (s *PostgresStore) ListRetryScheduledTasksDue(ctx context.Context, dueAt time.Time) ([]domain.Task, error) {
+	rows, err := s.pool.Query(ctx, `
+		SELECT id, workflow_id, project_id, repository_id, assigned_agent, task_type, title, status, priority, permissions, allowed_tools, input, output, error, attempt_count, max_attempts, retry_after, created_at, updated_at
+		FROM tasks
+		WHERE status = 'retry_scheduled'
+		  AND retry_after IS NOT NULL
+		  AND retry_after <= $1
+		ORDER BY retry_after ASC
+	`, dueAt)
 	if err != nil {
 		return nil, err
 	}

@@ -1,6 +1,9 @@
 package domain
 
-import "context"
+import (
+	"context"
+	"time"
+)
 
 type Store interface {
 	CreateWorkflow(context.Context, Workflow) (Workflow, error)
@@ -10,6 +13,7 @@ type Store interface {
 	CreateTask(context.Context, Task) (Task, error)
 	GetTask(context.Context, string) (Task, error)
 	ListTasksByWorkflow(context.Context, string) ([]Task, error)
+	ListRetryScheduledTasksDue(context.Context, time.Time) ([]Task, error)
 	UpdateTask(context.Context, Task) (Task, error)
 	CreateTaskDependency(context.Context, TaskDependency) error
 	ListDependenciesForTask(context.Context, string) ([]TaskDependency, error)

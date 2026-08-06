@@ -37,6 +37,11 @@ func main() {
 			application.Logger.Error("worker stopped", "error", err)
 		}
 	}()
+	go func() {
+		if err := application.Scheduler.Run(ctx); err != nil {
+			application.Logger.Error("scheduler stopped", "error", err)
+		}
+	}()
 
 	go func() {
 		log.Printf("api service listening on %s", server.Addr)

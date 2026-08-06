@@ -6,6 +6,7 @@ import (
 	"io"
 	"log/slog"
 	"os"
+	"time"
 
 	atlasagent "swarm/agents/atlas"
 	forgeagent "swarm/agents/forge"
@@ -33,16 +34,17 @@ import (
 )
 
 type App struct {
-	Store   domain.Store
-	Queue   domain.Queue
-	Orion   *orion.Service
-	Worker  *runtime.Worker
-	LLM     *llm.Router
-	Tools   *tools.Gateway
-	Memory  *memory.Service
-	Config  config.Config
-	Logger  *slog.Logger
-	closers []io.Closer
+	Store     domain.Store
+	Queue     domain.Queue
+	Orion     *orion.Service
+	Worker    *runtime.Worker
+	Scheduler *runtime.Scheduler
+	LLM       *llm.Router
+	Tools     *tools.Gateway
+	Memory    *memory.Service
+	Config    config.Config
+	Logger    *slog.Logger
+	closers   []io.Closer
 }
 
 func New(ctx context.Context, cfg config.Config) (*App, error) {
@@ -72,16 +74,17 @@ func New(ctx context.Context, cfg config.Config) (*App, error) {
 	memoryService := memory.NewService(memorystore.New(), deterministic.Embedder{})
 
 	return &App{
-		Store:   store,
-		Queue:   queue,
-		Orion:   orion.NewService(store, queue),
-		Worker:  runtime.NewWorker(store, queue, registry, logger, "worker-local"),
-		LLM:     llmRouter,
-		Tools:   toolGateway,
-		Memory:  memoryService,
-		Config:  cfg,
-		Logger:  logger,
-		closers: compactClosers(storeCloser, queueCloser),
+		Store:     store,
+		Queue:     queue,
+		Orion:     orion.NewService(store, queue),
+		Worker:    runtime.NewWorker(store, queue, registry, logger, "worker-local"),
+		Scheduler: runtime.NewScheduler(store, queue, logger, 5*time.Second),
+		LLM:       llmRouter,
+		Tools:     toolGateway,
+		Memory:    memoryService,
+		Config:    cfg,
+		Logger:    logger,
+		closers:   compactClosers(storeCloser, queueCloser),
 	}, nil
 }
 

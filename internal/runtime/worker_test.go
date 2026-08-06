@@ -22,7 +22,9 @@ func TestWorkerRetriesAndDeadLettersFailedTask(t *testing.T) {
 	ctx := context.Background()
 	store := memstore.NewMemoryStore()
 	queue := memqueue.NewMemoryQueue(10)
-	worker := runtime.NewWorker(store, queue, agents.NewRegistry(failingAgent{}), slog.New(slog.NewTextHandler(io.Discard, nil)), "test-worker")
+	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
+	worker := runtime.NewWorker(store, queue, agents.NewRegistry(failingAgent{}), logger, "test-worker")
+	scheduler := runtime.NewScheduler(store, queue, logger, time.Second)
 
 	now := time.Now().UTC()
 	workflow, err := store.CreateWorkflow(ctx, domain.Workflow{
@@ -62,14 +64,36 @@ func TestWorkerRetriesAndDeadLettersFailedTask(t *testing.T) {
 	if err != nil {
 		t.Fatalf("get task after first failure: %v", err)
 	}
-	if task.Status != shared.TaskStatusQueued {
-		t.Fatalf("task status after first failure = %q, want queued retry", task.Status)
+	if task.Status != shared.TaskStatusRetryScheduled {
+		t.Fatalf("task status after first failure = %q, want retry_scheduled", task.Status)
 	}
 	if task.AttemptCount != 1 {
 		t.Fatalf("attempt count after first failure = %d, want 1", task.AttemptCount)
 	}
 	if task.RetryAfter == nil {
 		t.Fatal("retry_after is nil after first failure")
+	}
+
+	if err := scheduler.EnqueueDueRetries(ctx, task.RetryAfter.Add(-time.Second)); err != nil {
+		t.Fatalf("enqueue pre-due retries: %v", err)
+	}
+	task, err = store.GetTask(ctx, task.ID)
+	if err != nil {
+		t.Fatalf("get task before retry due: %v", err)
+	}
+	if task.Status != shared.TaskStatusRetryScheduled {
+		t.Fatalf("task status before retry due = %q, want retry_scheduled", task.Status)
+	}
+
+	if err := scheduler.EnqueueDueRetries(ctx, task.RetryAfter.Add(time.Second)); err != nil {
+		t.Fatalf("enqueue due retries: %v", err)
+	}
+	task, err = store.GetTask(ctx, task.ID)
+	if err != nil {
+		t.Fatalf("get task after scheduler: %v", err)
+	}
+	if task.Status != shared.TaskStatusQueued {
+		t.Fatalf("task status after scheduler = %q, want queued", task.Status)
 	}
 
 	retryTaskID, err := queue.ConsumeTask(ctx)
