@@ -1,10 +1,10 @@
 output "namespace" {
-  description = "Namespace where Agent Platform is deployed."
+  description = "Namespace where Swarm is deployed."
   value       = kubernetes_namespace_v1.agent_platform.metadata[0].name
 }
 
 output "api_service_name" {
-  description = "ClusterIP service name for the Agent Platform API."
+  description = "ClusterIP service name for the Swarm API."
   value       = kubernetes_service_v1.api.metadata[0].name
 }
 

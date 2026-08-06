@@ -1,6 +1,6 @@
-# Agent Platform local Kubernetes Terraform
+# Swarm local Kubernetes Terraform
 
-This Terraform stack deploys Agent Platform into an existing Kubernetes cluster using the Kubernetes provider. It does not create cloud infrastructure.
+This Terraform stack deploys Swarm into an existing Kubernetes cluster using the Kubernetes provider. It does not create cloud infrastructure.
 
 Use it for repeatable local or shared-cluster deployment after container images exist.
 

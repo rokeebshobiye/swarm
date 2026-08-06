@@ -159,7 +159,7 @@ func (w *Workspace) CommitAll(ctx context.Context, message string) (string, erro
 	if _, err := runCommand(ctx, w.Path, "git", "add", "--all"); err != nil {
 		return "", err
 	}
-	if _, err := runCommand(ctx, w.Path, "git", "-c", "user.name=Agent Platform", "-c", "user.email=agent-platform@example.local", "commit", "-m", message); err != nil {
+	if _, err := runCommand(ctx, w.Path, "git", "-c", "user.name=Swarm", "-c", "user.email=agent-platform@example.local", "commit", "-m", message); err != nil {
 		return "", err
 	}
 	return runCommand(ctx, w.Path, "git", "rev-parse", "HEAD")

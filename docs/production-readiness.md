@@ -1,6 +1,6 @@
 # Production Readiness
 
-This document records the current readiness state for Agent Platform.
+This document records the current readiness state for Swarm.
 
 ## Completed platform capabilities
 

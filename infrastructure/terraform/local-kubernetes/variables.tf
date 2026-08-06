@@ -11,7 +11,7 @@ variable "kube_context" {
 }
 
 variable "namespace" {
-  description = "Kubernetes namespace for Agent Platform."
+  description = "Kubernetes namespace for Swarm."
   type        = string
   default     = "agent-platform"
 }

@@ -1,4 +1,4 @@
-# Agent Platform
+# Swarm
 
 A Go monorepo for orchestrating and operating specialized AI agents.
 
