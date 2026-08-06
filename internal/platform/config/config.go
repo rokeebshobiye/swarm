@@ -14,6 +14,9 @@ type Config struct {
 	RedisURL                string
 	LLMProvider             string
 	RunEmbeddedWorker       bool
+	APIAdminTokens          []string
+	APIOperatorTokens       []string
+	APIViewerTokens         []string
 	OpenAIAPIKey            string
 	OpenAIBaseURL           string
 	AnthropicAPIKey         string
@@ -41,6 +44,9 @@ func Load() Config {
 		RedisURL:                env("REDIS_URL", "redis://localhost:6379/0"),
 		LLMProvider:             env("LLM_PROVIDER", "fake"),
 		RunEmbeddedWorker:       envBool("RUN_EMBEDDED_WORKER", true),
+		APIAdminTokens:          envList("API_ADMIN_TOKENS"),
+		APIOperatorTokens:       envList("API_OPERATOR_TOKENS"),
+		APIViewerTokens:         envList("API_VIEWER_TOKENS"),
 		OpenAIAPIKey:            env("OPENAI_API_KEY", ""),
 		OpenAIBaseURL:           env("OPENAI_BASE_URL", ""),
 		AnthropicAPIKey:         env("ANTHROPIC_API_KEY", ""),
@@ -82,4 +88,20 @@ func envBool(key string, fallback bool) bool {
 	default:
 		return fallback
 	}
+}
+
+func envList(key string) []string {
+	raw := os.Getenv(key)
+	if strings.TrimSpace(raw) == "" {
+		return nil
+	}
+	parts := strings.Split(raw, ",")
+	values := make([]string, 0, len(parts))
+	for _, part := range parts {
+		value := strings.TrimSpace(part)
+		if value != "" {
+			values = append(values, value)
+		}
+	}
+	return values
 }

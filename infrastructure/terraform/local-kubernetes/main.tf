@@ -40,6 +40,9 @@ resource "kubernetes_secret_v1" "secrets" {
     POSTGRES_DB                = var.postgres_db
     POSTGRES_USER              = var.postgres_user
     POSTGRES_PASSWORD          = var.postgres_password
+    API_ADMIN_TOKENS           = var.api_admin_tokens
+    API_OPERATOR_TOKENS        = var.api_operator_tokens
+    API_VIEWER_TOKENS          = var.api_viewer_tokens
     OPENAI_API_KEY             = var.openai_api_key
     ANTHROPIC_API_KEY          = var.anthropic_api_key
     GEMINI_API_KEY             = var.gemini_api_key

@@ -3,6 +3,7 @@ package api
 import (
 	"crypto/hmac"
 	"crypto/sha256"
+	"crypto/subtle"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -34,17 +35,17 @@ func (s *Server) Handler() http.Handler {
 func (s *Server) routes() {
 	s.mux.HandleFunc("GET /healthz", s.health)
 	s.mux.HandleFunc("POST /mock/github/issues/opened", s.githubIssueOpened)
-	s.mux.HandleFunc("GET /audit/events", s.auditEvents)
-	s.mux.HandleFunc("POST /memory", s.putMemory)
-	s.mux.HandleFunc("GET /memory/search", s.searchMemory)
-	s.mux.HandleFunc("GET /workflows/{id}", s.getWorkflow)
-	s.mux.HandleFunc("GET /workflows/{id}/events", s.getWorkflowEvents)
-	s.mux.HandleFunc("GET /workflows/{id}/artifacts", s.getWorkflowArtifacts)
-	s.mux.HandleFunc("GET /tasks/{id}", s.getTask)
-	s.mux.HandleFunc("GET /tasks/{id}/events", s.getTaskEvents)
-	s.mux.HandleFunc("GET /tasks/{id}/runs", s.getTaskRuns)
-	s.mux.HandleFunc("GET /tasks/{id}/artifacts", s.getTaskArtifacts)
-	s.mux.HandleFunc("POST /workspaces/analyze", s.analyzeWorkspace)
+	s.mux.HandleFunc("GET /audit/events", s.requireRole(roleAdmin, s.auditEvents))
+	s.mux.HandleFunc("POST /memory", s.requireRole(roleOperator, s.putMemory))
+	s.mux.HandleFunc("GET /memory/search", s.requireRole(roleViewer, s.searchMemory))
+	s.mux.HandleFunc("GET /workflows/{id}", s.requireRole(roleViewer, s.getWorkflow))
+	s.mux.HandleFunc("GET /workflows/{id}/events", s.requireRole(roleViewer, s.getWorkflowEvents))
+	s.mux.HandleFunc("GET /workflows/{id}/artifacts", s.requireRole(roleViewer, s.getWorkflowArtifacts))
+	s.mux.HandleFunc("GET /tasks/{id}", s.requireRole(roleViewer, s.getTask))
+	s.mux.HandleFunc("GET /tasks/{id}/events", s.requireRole(roleViewer, s.getTaskEvents))
+	s.mux.HandleFunc("GET /tasks/{id}/runs", s.requireRole(roleViewer, s.getTaskRuns))
+	s.mux.HandleFunc("GET /tasks/{id}/artifacts", s.requireRole(roleViewer, s.getTaskArtifacts))
+	s.mux.HandleFunc("POST /workspaces/analyze", s.requireRole(roleOperator, s.analyzeWorkspace))
 }
 
 func (s *Server) health(w http.ResponseWriter, _ *http.Request) {
@@ -258,6 +259,77 @@ func verifyGitHubSignature(secret string, signatureHeader string, body []byte) e
 		return errors.New("signature mismatch")
 	}
 	return nil
+}
+
+type role int
+
+const (
+	roleViewer role = iota + 1
+	roleOperator
+	roleAdmin
+)
+
+func (s *Server) requireRole(required role, next http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if !s.authConfigured() {
+			next(w, r)
+			return
+		}
+
+		token := bearerToken(r.Header.Get("Authorization"))
+		if token == "" {
+			w.Header().Set("WWW-Authenticate", `Bearer realm="agent-platform"`)
+			writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "authentication required"})
+			return
+		}
+		actual, ok := s.roleForToken(token)
+		if !ok {
+			writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "invalid token"})
+			return
+		}
+		if actual < required {
+			writeJSON(w, http.StatusForbidden, map[string]string{"error": "insufficient role"})
+			return
+		}
+		next(w, r)
+	}
+}
+
+func (s *Server) authConfigured() bool {
+	return len(s.app.Config.APIAdminTokens)+len(s.app.Config.APIOperatorTokens)+len(s.app.Config.APIViewerTokens) > 0
+}
+
+func (s *Server) roleForToken(token string) (role, bool) {
+	switch {
+	case tokenInList(token, s.app.Config.APIAdminTokens):
+		return roleAdmin, true
+	case tokenInList(token, s.app.Config.APIOperatorTokens):
+		return roleOperator, true
+	case tokenInList(token, s.app.Config.APIViewerTokens):
+		return roleViewer, true
+	default:
+		return 0, false
+	}
+}
+
+func tokenInList(token string, values []string) bool {
+	if token == "" {
+		return false
+	}
+	for _, value := range values {
+		if subtle.ConstantTimeCompare([]byte(token), []byte(value)) == 1 {
+			return true
+		}
+	}
+	return false
+}
+
+func bearerToken(header string) string {
+	scheme, token, ok := strings.Cut(header, " ")
+	if !ok || !strings.EqualFold(scheme, "Bearer") {
+		return ""
+	}
+	return strings.TrimSpace(token)
 }
 
 func securityHeaders(next http.Handler) http.Handler {

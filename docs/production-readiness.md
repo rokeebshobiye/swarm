@@ -14,7 +14,7 @@ This document records the current readiness state for Agent Platform.
 - Fake and GitHub App-backed GitHub clients.
 - Repository workspace engine with path containment, shared workflow workspace reuse, and per-workflow locking.
 - Docker, Kubernetes, Terraform, and GitHub Actions deployment scaffolds.
-- Webhook signature verification, API request limits, security headers, Kubernetes pod hardening, and CI secret scanning.
+- Bearer-token API RBAC, webhook signature verification, API request limits, security headers, Kubernetes pod hardening, and CI secret scanning.
 
 ## Required validation before release
 
@@ -30,7 +30,7 @@ Terraform validation requires Terraform to be installed locally or in CI.
 
 ## Known production gaps
 
-- Authentication and RBAC are not implemented for the management API.
+- Management API authentication is token-based; OIDC/SAML, user identity, token rotation workflows, and per-project authorization are still needed for larger organizations.
 - Database migrations are mounted for fresh Postgres initialization; a dedicated migration runner is still needed for upgrades.
 - Kubernetes manifests use in-cluster Postgres and Redis defaults; managed cloud services are recommended for serious production usage.
 - Workspace storage is ephemeral per pod; distributed repository work requires a persistent workspace strategy or remote-first Git operations.
@@ -42,6 +42,7 @@ Terraform validation requires Terraform to be installed locally or in CI.
 ## Production defaults
 
 - Set `GITHUB_WEBHOOK_SECRET` for all GitHub webhook receivers.
+- Set at least one of `API_ADMIN_TOKENS`, `API_OPERATOR_TOKENS`, or `API_VIEWER_TOKENS` before exposing management endpoints.
 - Use `RUN_EMBEDDED_WORKER=false` when API and worker are deployed separately.
 - Use real secret management instead of committing filled `.env`, Kubernetes Secret examples, or Terraform variable files.
 - Keep `LLM_PROVIDER=fake` and `GITHUB_CLIENT=fake` for local development.

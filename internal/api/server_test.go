@@ -79,6 +79,110 @@ func TestGitHubIssueOpenedAcceptsValidSignatureWhenSecretSet(t *testing.T) {
 	}
 }
 
+func TestProtectedEndpointRequiresBearerTokenWhenConfigured(t *testing.T) {
+	application := newTestApp(t, config.Config{
+		Port:              ":0",
+		StoreDriver:       "memory",
+		QueueDriver:       "memory",
+		MemoryDriver:      "memory",
+		LLMProvider:       "fake",
+		GitHubClient:      "fake",
+		WorkspaceRoot:     t.TempDir(),
+		RunEmbeddedWorker: false,
+		APIViewerTokens:   []string{"viewer-token"},
+	})
+
+	request := httptest.NewRequest(http.MethodGet, "/memory/search?project_id=proj&q=test", nil)
+	response := httptest.NewRecorder()
+	api.NewServer(application).Handler().ServeHTTP(response, request)
+
+	if response.Code != http.StatusUnauthorized {
+		t.Fatalf("status = %d, want unauthorized", response.Code)
+	}
+}
+
+func TestViewerCanReadButCannotWrite(t *testing.T) {
+	application := newTestApp(t, config.Config{
+		Port:              ":0",
+		StoreDriver:       "memory",
+		QueueDriver:       "memory",
+		MemoryDriver:      "memory",
+		LLMProvider:       "fake",
+		GitHubClient:      "fake",
+		WorkspaceRoot:     t.TempDir(),
+		RunEmbeddedWorker: false,
+		APIViewerTokens:   []string{"viewer-token"},
+	})
+
+	readRequest := httptest.NewRequest(http.MethodGet, "/memory/search?project_id=proj&q=test", nil)
+	readRequest.Header.Set("Authorization", "Bearer viewer-token")
+	readResponse := httptest.NewRecorder()
+	api.NewServer(application).Handler().ServeHTTP(readResponse, readRequest)
+	if readResponse.Code != http.StatusOK {
+		t.Fatalf("read status = %d, want ok: %s", readResponse.Code, readResponse.Body.String())
+	}
+
+	writeRequest := httptest.NewRequest(http.MethodPost, "/memory", bytes.NewReader([]byte(`{"project_id":"proj","content":"secret"}`)))
+	writeRequest.Header.Set("Authorization", "Bearer viewer-token")
+	writeResponse := httptest.NewRecorder()
+	api.NewServer(application).Handler().ServeHTTP(writeResponse, writeRequest)
+	if writeResponse.Code != http.StatusForbidden {
+		t.Fatalf("write status = %d, want forbidden", writeResponse.Code)
+	}
+}
+
+func TestOperatorCanWriteMemoryButCannotReadAuditLog(t *testing.T) {
+	application := newTestApp(t, config.Config{
+		Port:              ":0",
+		StoreDriver:       "memory",
+		QueueDriver:       "memory",
+		MemoryDriver:      "memory",
+		LLMProvider:       "fake",
+		GitHubClient:      "fake",
+		WorkspaceRoot:     t.TempDir(),
+		RunEmbeddedWorker: false,
+		APIOperatorTokens: []string{"operator-token"},
+	})
+
+	writeRequest := httptest.NewRequest(http.MethodPost, "/memory", bytes.NewReader([]byte(`{"project_id":"proj","content":"memory"}`)))
+	writeRequest.Header.Set("Authorization", "Bearer operator-token")
+	writeResponse := httptest.NewRecorder()
+	api.NewServer(application).Handler().ServeHTTP(writeResponse, writeRequest)
+	if writeResponse.Code != http.StatusCreated {
+		t.Fatalf("write status = %d, want created: %s", writeResponse.Code, writeResponse.Body.String())
+	}
+
+	auditRequest := httptest.NewRequest(http.MethodGet, "/audit/events", nil)
+	auditRequest.Header.Set("Authorization", "Bearer operator-token")
+	auditResponse := httptest.NewRecorder()
+	api.NewServer(application).Handler().ServeHTTP(auditResponse, auditRequest)
+	if auditResponse.Code != http.StatusForbidden {
+		t.Fatalf("audit status = %d, want forbidden", auditResponse.Code)
+	}
+}
+
+func TestAdminCanReadAuditLog(t *testing.T) {
+	application := newTestApp(t, config.Config{
+		Port:              ":0",
+		StoreDriver:       "memory",
+		QueueDriver:       "memory",
+		MemoryDriver:      "memory",
+		LLMProvider:       "fake",
+		GitHubClient:      "fake",
+		WorkspaceRoot:     t.TempDir(),
+		RunEmbeddedWorker: false,
+		APIAdminTokens:    []string{"admin-token"},
+	})
+
+	request := httptest.NewRequest(http.MethodGet, "/audit/events", nil)
+	request.Header.Set("Authorization", "Bearer admin-token")
+	response := httptest.NewRecorder()
+	api.NewServer(application).Handler().ServeHTTP(response, request)
+	if response.Code != http.StatusOK {
+		t.Fatalf("status = %d, want ok: %s", response.Code, response.Body.String())
+	}
+}
+
 func newTestApp(t *testing.T, cfg config.Config) *app.App {
 	t.Helper()
 	application, err := app.New(context.Background(), cfg)

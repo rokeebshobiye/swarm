@@ -164,6 +164,7 @@ Terraform fmt/init/validate for the local Kubernetes stack
 Production-facing controls currently include:
 
 ```text
+Bearer-token API authentication with viewer/operator/admin roles
 GitHub webhook HMAC verification with X-Hub-Signature-256 when GITHUB_WEBHOOK_SECRET is set
 1 MiB request body limits on JSON mutation endpoints
 HTTP security headers on API responses
@@ -176,6 +177,24 @@ CI secret scan for obvious committed provider tokens
 ```
 
 Local development can leave `GITHUB_WEBHOOK_SECRET` empty. Production webhook receivers should always set it.
+
+API auth is enabled when any of these comma-separated token lists are configured:
+
+```text
+API_VIEWER_TOKENS=...
+API_OPERATOR_TOKENS=...
+API_ADMIN_TOKENS=...
+```
+
+Role hierarchy:
+
+```text
+viewer: read workflows, tasks, artifacts, events, and memory search
+operator: viewer permissions plus memory writes and workspace analysis
+admin: operator permissions plus audit log access
+```
+
+If no API tokens are configured, protected management endpoints remain open for local development only. Set tokens before exposing the API outside a trusted local network.
 
 See `docs/production-readiness.md` for the current release-readiness checklist and known production gaps.
 

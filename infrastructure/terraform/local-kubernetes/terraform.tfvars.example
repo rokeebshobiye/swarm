@@ -11,6 +11,11 @@ github_client = "fake"
 
 postgres_password = "agent_platform"
 
+# Set at least one token before exposing the API outside a trusted local network.
+api_admin_tokens    = ""
+api_operator_tokens = ""
+api_viewer_tokens   = ""
+
 # Set only when using real providers.
 openai_api_key             = ""
 anthropic_api_key          = ""

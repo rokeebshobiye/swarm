@@ -85,6 +85,27 @@ variable "llm_provider" {
   default     = "fake"
 }
 
+variable "api_admin_tokens" {
+  description = "Comma-separated bearer tokens with admin API access."
+  type        = string
+  sensitive   = true
+  default     = ""
+}
+
+variable "api_operator_tokens" {
+  description = "Comma-separated bearer tokens with operator API access."
+  type        = string
+  sensitive   = true
+  default     = ""
+}
+
+variable "api_viewer_tokens" {
+  description = "Comma-separated bearer tokens with read-only API access."
+  type        = string
+  sensitive   = true
+  default     = ""
+}
+
 variable "github_client" {
   description = "GitHub client implementation."
   type        = string
