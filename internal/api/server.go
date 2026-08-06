@@ -6,6 +6,7 @@ import (
 
 	"swarm/internal/app"
 	"swarm/internal/orion"
+	"swarm/packages/memory"
 )
 
 type Server struct {
@@ -27,6 +28,8 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("GET /healthz", s.health)
 	s.mux.HandleFunc("POST /mock/github/issues/opened", s.githubIssueOpened)
 	s.mux.HandleFunc("GET /audit/events", s.auditEvents)
+	s.mux.HandleFunc("POST /memory", s.putMemory)
+	s.mux.HandleFunc("GET /memory/search", s.searchMemory)
 	s.mux.HandleFunc("GET /workflows/{id}", s.getWorkflow)
 	s.mux.HandleFunc("GET /tasks/{id}", s.getTask)
 }
@@ -79,6 +82,37 @@ func (s *Server) getTask(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) auditEvents(w http.ResponseWriter, _ *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"events": s.app.Tools.AuditEvents()})
+}
+
+func (s *Server) putMemory(w http.ResponseWriter, r *http.Request) {
+	var request memory.PutRequest
+	if err := json.NewDecoder(r.Body).Decode(&request); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+		return
+	}
+
+	record, err := s.app.Memory.Put(r.Context(), request)
+	if err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+		return
+	}
+	writeJSON(w, http.StatusCreated, record)
+}
+
+func (s *Server) searchMemory(w http.ResponseWriter, r *http.Request) {
+	request := memory.SearchRequest{
+		ProjectID:    r.URL.Query().Get("project_id"),
+		RepositoryID: r.URL.Query().Get("repository_id"),
+		Scope:        memory.Scope(r.URL.Query().Get("scope")),
+		Query:        r.URL.Query().Get("q"),
+		Limit:        10,
+	}
+	results, err := s.app.Memory.Search(r.Context(), request)
+	if err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"results": results})
 }
 
 func writeJSON(w http.ResponseWriter, status int, body any) {

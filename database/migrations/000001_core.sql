@@ -112,3 +112,22 @@ CREATE TABLE IF NOT EXISTS tool_invocations (
     completed_at TIMESTAMPTZ,
     error JSONB
 );
+
+CREATE TABLE IF NOT EXISTS memories (
+    id TEXT PRIMARY KEY,
+    project_id TEXT NOT NULL,
+    repository_id TEXT,
+    workflow_id TEXT,
+    agent TEXT,
+    scope TEXT NOT NULL,
+    type TEXT NOT NULL,
+    content TEXT NOT NULL,
+    metadata JSONB NOT NULL DEFAULT '{}',
+    embedding JSONB NOT NULL DEFAULT '[]',
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS memories_project_idx ON memories(project_id);
+CREATE INDEX IF NOT EXISTS memories_repository_idx ON memories(repository_id);
+CREATE INDEX IF NOT EXISTS memories_scope_idx ON memories(scope);

@@ -133,3 +133,23 @@ curl http://localhost:8080/audit/events
 ```
 
 The MVP uses a deterministic fake GitHub client. Real GitHub App authentication will be added behind the same client interface.
+
+## Memory
+
+The MVP includes a scoped memory service for durable project knowledge, repository summaries, task summaries, review findings, and architecture decisions.
+
+Create a memory:
+
+```sh
+curl -X POST http://localhost:8080/memory \
+  -H 'Content-Type: application/json' \
+  -d '{"project_id":"proj_local","scope":"project","type":"architecture_decision","content":"Use a modular monolith before extracting microservices."}'
+```
+
+Search memory:
+
+```sh
+curl 'http://localhost:8080/memory/search?project_id=proj_local&q=modular%20monolith'
+```
+
+The current MVP uses deterministic local embeddings and lexical search. The database schema includes a `memories` table; pgvector-backed similarity search can replace the local store behind the same service contract.

@@ -27,6 +27,9 @@ import (
 	"swarm/packages/llm/fake"
 	"swarm/packages/llm/gemini"
 	"swarm/packages/llm/openai"
+	"swarm/packages/memory"
+	"swarm/packages/memory/deterministic"
+	"swarm/packages/memory/memorystore"
 )
 
 type App struct {
@@ -36,6 +39,7 @@ type App struct {
 	Worker  *runtime.Worker
 	LLM     *llm.Router
 	Tools   *tools.Gateway
+	Memory  *memory.Service
 	Config  config.Config
 	Logger  *slog.Logger
 	closers []io.Closer
@@ -65,6 +69,7 @@ func New(ctx context.Context, cfg config.Config) (*App, error) {
 	)
 	llmRouter := buildLLMRouter(cfg)
 	toolGateway := tools.NewGateway(githubfake.NewClient(), tools.NewAuditLog())
+	memoryService := memory.NewService(memorystore.New(), deterministic.Embedder{})
 
 	return &App{
 		Store:   store,
@@ -73,6 +78,7 @@ func New(ctx context.Context, cfg config.Config) (*App, error) {
 		Worker:  runtime.NewWorker(store, queue, registry, logger, "worker-local"),
 		LLM:     llmRouter,
 		Tools:   toolGateway,
+		Memory:  memoryService,
 		Config:  cfg,
 		Logger:  logger,
 		closers: compactClosers(storeCloser, queueCloser),
