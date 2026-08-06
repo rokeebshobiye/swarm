@@ -177,6 +177,8 @@ CI secret scan for obvious committed provider tokens
 
 Local development can leave `GITHUB_WEBHOOK_SECRET` empty. Production webhook receivers should always set it.
 
+See `docs/production-readiness.md` for the current release-readiness checklist and known production gaps.
+
 ## LLM routing
 
 The LLM gateway is provider-neutral. Agents request capabilities such as:

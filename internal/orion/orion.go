@@ -126,12 +126,30 @@ func (s *Service) HandleGitHubIssueOpened(ctx context.Context, event GitHubIssue
 		commonInput["ui_content"] = event.UIContent
 	}
 
-	atlasTask := s.newTask(workflow, shared.AgentAtlas, "architecture.analysis", "Analyse requirement and produce implementation plan", shared.TaskStatusQueued, commonInput, now)
-	novaTask := s.newTask(workflow, shared.AgentNova, "backend.implementation", "Implement backend changes", shared.TaskStatusCreated, commonInput, now)
-	lunaTask := s.newTask(workflow, shared.AgentLuna, "frontend.implementation", "Evaluate and implement frontend changes", shared.TaskStatusCreated, commonInput, now)
-	sentinelTask := s.newTask(workflow, shared.AgentSentinel, "code.review", "Review implementation", shared.TaskStatusCreated, commonInput, now)
-	forgeTask := s.newTask(workflow, shared.AgentForge, "deployment.plan", "Assess deployment readiness", shared.TaskStatusCreated, commonInput, now)
-	hermesTask := s.newTask(workflow, shared.AgentHermes, "documentation.update", "Update documentation", shared.TaskStatusCreated, commonInput, now)
+	atlasTask, err := s.newTask(workflow, shared.AgentAtlas, "architecture.analysis", "Analyse requirement and produce implementation plan", shared.TaskStatusQueued, commonInput, now)
+	if err != nil {
+		return IntakeResult{}, err
+	}
+	novaTask, err := s.newTask(workflow, shared.AgentNova, "backend.implementation", "Implement backend changes", shared.TaskStatusCreated, commonInput, now)
+	if err != nil {
+		return IntakeResult{}, err
+	}
+	lunaTask, err := s.newTask(workflow, shared.AgentLuna, "frontend.implementation", "Evaluate and implement frontend changes", shared.TaskStatusCreated, commonInput, now)
+	if err != nil {
+		return IntakeResult{}, err
+	}
+	sentinelTask, err := s.newTask(workflow, shared.AgentSentinel, "code.review", "Review implementation", shared.TaskStatusCreated, commonInput, now)
+	if err != nil {
+		return IntakeResult{}, err
+	}
+	forgeTask, err := s.newTask(workflow, shared.AgentForge, "deployment.plan", "Assess deployment readiness", shared.TaskStatusCreated, commonInput, now)
+	if err != nil {
+		return IntakeResult{}, err
+	}
+	hermesTask, err := s.newTask(workflow, shared.AgentHermes, "documentation.update", "Update documentation", shared.TaskStatusCreated, commonInput, now)
+	if err != nil {
+		return IntakeResult{}, err
+	}
 
 	tasks := []domain.Task{atlasTask, novaTask, lunaTask, sentinelTask, forgeTask, hermesTask}
 	for i := range tasks {
@@ -179,14 +197,14 @@ func (s *Service) HandleGitHubIssueOpened(ctx context.Context, event GitHubIssue
 	return IntakeResult{Workflow: workflow, Tasks: tasks}, nil
 }
 
-func (s *Service) newTask(workflow domain.Workflow, agent shared.AgentID, taskType, title, status string, input map[string]any, now time.Time) domain.Task {
+func (s *Service) newTask(workflow domain.Workflow, agent shared.AgentID, taskType, title, status string, input map[string]any, now time.Time) (domain.Task, error) {
 	taskPermissions, err := s.policy.PermissionsFor(agent)
 	if err != nil {
-		panic(err)
+		return domain.Task{}, err
 	}
 	allowedTools, err := s.policy.ToolsFor(agent)
 	if err != nil {
-		panic(err)
+		return domain.Task{}, err
 	}
 
 	return domain.Task{
@@ -205,7 +223,7 @@ func (s *Service) newTask(workflow domain.Workflow, agent shared.AgentID, taskTy
 		MaxAttempts:  3,
 		CreatedAt:    now,
 		UpdatedAt:    now,
-	}
+	}, nil
 }
 
 func permissionsToStrings(values []permissions.Permission) []string {
