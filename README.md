@@ -284,3 +284,12 @@ language counts
 directory list
 important file summaries and samples
 ```
+
+Atlas consumes this repository context automatically when an architecture task includes:
+
+```json
+{
+  "repository": "/path/to/local/git/repo",
+  "branch": "agent/wf_local/change"
+}
+```

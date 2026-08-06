@@ -24,6 +24,8 @@ func NewService(store domain.Store, queue domain.Queue) *Service {
 type GitHubIssueEvent struct {
 	ProjectID    string `json:"project_id"`
 	RepositoryID string `json:"repository_id,omitempty"`
+	Repository   string `json:"repository,omitempty"`
+	Branch       string `json:"branch,omitempty"`
 	IssueNumber  int    `json:"issue_number"`
 	Title        string `json:"title"`
 	Body         string `json:"body"`
@@ -74,6 +76,12 @@ func (s *Service) HandleGitHubIssueOpened(ctx context.Context, event GitHubIssue
 		"requirement":  event.Title + "\n\n" + event.Body,
 		"issue_number": event.IssueNumber,
 		"issue_url":    event.URL,
+	}
+	if event.Repository != "" {
+		commonInput["repository"] = event.Repository
+	}
+	if event.Branch != "" {
+		commonInput["branch"] = event.Branch
 	}
 
 	atlasTask := s.newTask(workflow, shared.AgentAtlas, "architecture.analysis", "Analyse requirement and produce implementation plan", shared.TaskStatusQueued, commonInput, now)

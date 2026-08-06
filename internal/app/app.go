@@ -63,14 +63,6 @@ func New(ctx context.Context, cfg config.Config) (*App, error) {
 		return nil, err
 	}
 
-	registry := agents.NewRegistry(
-		atlasagent.Agent{},
-		novaagent.Agent{},
-		lunaagent.Agent{},
-		sentinelagent.Agent{},
-		forgeagent.Agent{},
-		hermesagent.Agent{},
-	)
 	llmRouter := buildLLMRouter(cfg)
 	toolGateway := tools.NewGateway(githubfake.NewClient(), tools.NewAuditLog())
 	memoryService := memory.NewService(memorystore.New(), deterministic.Embedder{})
@@ -81,6 +73,14 @@ func New(ctx context.Context, cfg config.Config) (*App, error) {
 		}
 		return nil, err
 	}
+	registry := agents.NewRegistry(
+		atlasagent.Agent{WorkspaceManager: workspaceManager, Analyzer: workspace.NewAnalyzer()},
+		novaagent.Agent{},
+		lunaagent.Agent{},
+		sentinelagent.Agent{},
+		forgeagent.Agent{},
+		hermesagent.Agent{},
+	)
 
 	return &App{
 		Store:     store,
