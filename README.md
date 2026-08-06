@@ -331,3 +331,14 @@ Hermes can perform a deterministic MVP documentation update when task input incl
 ```
 
 Hermes writes documentation inside a workflow-scoped workspace, captures a documentation diff artifact, and commits the workspace changes.
+
+Forge can perform a deterministic MVP deployment readiness review when task input includes repository context:
+
+```json
+{
+  "repository": "/path/to/local/git/repo",
+  "branch": "agent/wf_local/change"
+}
+```
+
+Forge inspects Docker, Kubernetes, Terraform, and GitHub Actions files, runs `go test ./...` when a `go.mod` file is present, flags deployment-readiness gaps, and emits a `deployment_readiness` artifact.

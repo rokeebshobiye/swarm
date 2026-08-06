@@ -138,7 +138,11 @@ func shouldIgnoreFile(name string) bool {
 
 func isImportantFile(path string) bool {
 	base := strings.ToLower(filepath.Base(path))
+	lowerPath := strings.ToLower(path)
 	if base == "readme.md" || base == "go.mod" || base == "package.json" || base == "dockerfile" || strings.HasSuffix(base, ".sql") {
+		return true
+	}
+	if strings.HasPrefix(lowerPath, ".github/workflows/") || strings.HasPrefix(lowerPath, "infrastructure/") || strings.HasPrefix(lowerPath, "deployments/") {
 		return true
 	}
 	return strings.HasPrefix(path, "docs/") && strings.HasSuffix(strings.ToLower(path), ".md")

@@ -78,7 +78,7 @@ func New(ctx context.Context, cfg config.Config) (*App, error) {
 		novaagent.Agent{WorkspaceManager: workspaceManager},
 		lunaagent.Agent{},
 		sentinelagent.Agent{WorkspaceManager: workspaceManager},
-		forgeagent.Agent{},
+		forgeagent.Agent{WorkspaceManager: workspaceManager, Analyzer: workspace.NewAnalyzer()},
 		hermesagent.Agent{WorkspaceManager: workspaceManager},
 	)
 
