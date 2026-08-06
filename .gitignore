@@ -7,5 +7,5 @@
 bin/
 dist/
 tmp/
+.workspaces/
 coverage.out
-

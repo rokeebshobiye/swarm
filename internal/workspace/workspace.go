@@ -1,0 +1,167 @@
+package workspace
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"time"
+)
+
+var (
+	ErrPathEscapesWorkspace = errors.New("path escapes workspace")
+	ErrCommandFailed        = errors.New("workspace command failed")
+)
+
+type Manager struct {
+	root string
+}
+
+func NewManager(root string) (*Manager, error) {
+	if root == "" {
+		return nil, errors.New("workspace root is required")
+	}
+	absoluteRoot, err := filepath.Abs(root)
+	if err != nil {
+		return nil, err
+	}
+	if err := os.MkdirAll(absoluteRoot, 0o755); err != nil {
+		return nil, err
+	}
+	return &Manager{root: absoluteRoot}, nil
+}
+
+func (m *Manager) Root() string {
+	return m.root
+}
+
+type CheckoutRequest struct {
+	WorkflowID string `json:"workflow_id"`
+	Repository string `json:"repository"`
+	Branch     string `json:"branch,omitempty"`
+}
+
+type Workspace struct {
+	Path       string `json:"path"`
+	WorkflowID string `json:"workflow_id"`
+	Repository string `json:"repository"`
+	Branch     string `json:"branch,omitempty"`
+}
+
+func (m *Manager) Checkout(ctx context.Context, request CheckoutRequest) (*Workspace, error) {
+	if strings.TrimSpace(request.WorkflowID) == "" {
+		return nil, errors.New("workflow_id is required")
+	}
+	if strings.TrimSpace(request.Repository) == "" {
+		return nil, errors.New("repository is required")
+	}
+
+	target := filepath.Join(m.root, sanitizeName(request.WorkflowID))
+	if err := os.RemoveAll(target); err != nil {
+		return nil, err
+	}
+
+	if _, err := runCommand(ctx, m.root, "git", "clone", request.Repository, target); err != nil {
+		return nil, err
+	}
+	if request.Branch != "" {
+		if _, err := runCommand(ctx, target, "git", "checkout", "-B", request.Branch); err != nil {
+			return nil, err
+		}
+	}
+
+	return &Workspace{
+		Path:       target,
+		WorkflowID: request.WorkflowID,
+		Repository: request.Repository,
+		Branch:     request.Branch,
+	}, nil
+}
+
+func (w *Workspace) ReadFile(relativePath string) ([]byte, error) {
+	path, err := w.resolve(relativePath)
+	if err != nil {
+		return nil, err
+	}
+	return os.ReadFile(path)
+}
+
+func (w *Workspace) WriteFile(relativePath string, content []byte) error {
+	path, err := w.resolve(relativePath)
+	if err != nil {
+		return err
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		return err
+	}
+	return os.WriteFile(path, content, 0o644)
+}
+
+func (w *Workspace) GitStatus(ctx context.Context) (string, error) {
+	return runCommand(ctx, w.Path, "git", "status", "--short")
+}
+
+func (w *Workspace) Diff(ctx context.Context) (string, error) {
+	return runCommand(ctx, w.Path, "git", "diff", "--")
+}
+
+func (w *Workspace) CommitAll(ctx context.Context, message string) (string, error) {
+	if strings.TrimSpace(message) == "" {
+		return "", errors.New("commit message is required")
+	}
+	if _, err := runCommand(ctx, w.Path, "git", "add", "--all"); err != nil {
+		return "", err
+	}
+	if _, err := runCommand(ctx, w.Path, "git", "-c", "user.name=Agent Platform", "-c", "user.email=agent-platform@example.local", "commit", "-m", message); err != nil {
+		return "", err
+	}
+	return runCommand(ctx, w.Path, "git", "rev-parse", "HEAD")
+}
+
+func (w *Workspace) Run(ctx context.Context, command string, args ...string) (string, error) {
+	if strings.Contains(command, string(os.PathSeparator)) {
+		return "", errors.New("command must be executable name, not path")
+	}
+	return runCommand(ctx, w.Path, command, args...)
+}
+
+func (w *Workspace) resolve(relativePath string) (string, error) {
+	if filepath.IsAbs(relativePath) {
+		return "", ErrPathEscapesWorkspace
+	}
+	cleaned := filepath.Clean(relativePath)
+	if cleaned == "." || strings.HasPrefix(cleaned, ".."+string(os.PathSeparator)) || cleaned == ".." {
+		return "", ErrPathEscapesWorkspace
+	}
+	fullPath := filepath.Join(w.Path, cleaned)
+	relativeToRoot, err := filepath.Rel(w.Path, fullPath)
+	if err != nil {
+		return "", err
+	}
+	if strings.HasPrefix(relativeToRoot, "..") {
+		return "", ErrPathEscapesWorkspace
+	}
+	return fullPath, nil
+}
+
+func runCommand(ctx context.Context, dir string, command string, args ...string) (string, error) {
+	commandCtx, cancel := context.WithTimeout(ctx, 2*time.Minute)
+	defer cancel()
+
+	cmd := exec.CommandContext(commandCtx, command, args...)
+	cmd.Dir = dir
+	output, err := cmd.CombinedOutput()
+	text := string(output)
+	if err != nil {
+		return text, fmt.Errorf("%w: %s %s: %s", ErrCommandFailed, command, strings.Join(args, " "), text)
+	}
+	return strings.TrimSpace(text), nil
+}
+
+func sanitizeName(value string) string {
+	replacer := strings.NewReplacer("/", "-", "\\", "-", ":", "-", " ", "-")
+	return replacer.Replace(value)
+}

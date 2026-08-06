@@ -241,3 +241,28 @@ Inspect workflow artifacts:
 ```sh
 curl http://localhost:8080/workflows/{workflow_id}/artifacts
 ```
+
+## Repository workspaces
+
+The repository workspace engine provides a safe local checkout boundary for agents.
+
+Configuration:
+
+```text
+WORKSPACE_ROOT=.workspaces
+```
+
+Capabilities:
+
+```text
+clone repository into workflow-scoped workspace
+create/switch branch
+read files with path escape protection
+write files with path escape protection
+inspect git status
+inspect git diff
+commit all changes
+run bounded commands from workspace root
+```
+
+Agents should use the workspace engine for repository inspection and modification. Direct filesystem writes outside the workflow workspace are not allowed by this abstraction.

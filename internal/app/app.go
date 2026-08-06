@@ -22,6 +22,7 @@ import (
 	memstore "swarm/internal/platform/store"
 	"swarm/internal/runtime"
 	"swarm/internal/tools"
+	"swarm/internal/workspace"
 	githubfake "swarm/packages/github-client/fake"
 	"swarm/packages/llm"
 	"swarm/packages/llm/claude"
@@ -42,6 +43,7 @@ type App struct {
 	LLM       *llm.Router
 	Tools     *tools.Gateway
 	Memory    *memory.Service
+	Workspace *workspace.Manager
 	Config    config.Config
 	Logger    *slog.Logger
 	closers   []io.Closer
@@ -72,6 +74,13 @@ func New(ctx context.Context, cfg config.Config) (*App, error) {
 	llmRouter := buildLLMRouter(cfg)
 	toolGateway := tools.NewGateway(githubfake.NewClient(), tools.NewAuditLog())
 	memoryService := memory.NewService(memorystore.New(), deterministic.Embedder{})
+	workspaceManager, err := workspace.NewManager(cfg.WorkspaceRoot)
+	if err != nil {
+		for _, closer := range compactClosers(storeCloser, queueCloser) {
+			_ = closer.Close()
+		}
+		return nil, err
+	}
 
 	return &App{
 		Store:     store,
@@ -82,6 +91,7 @@ func New(ctx context.Context, cfg config.Config) (*App, error) {
 		LLM:       llmRouter,
 		Tools:     toolGateway,
 		Memory:    memoryService,
+		Workspace: workspaceManager,
 		Config:    cfg,
 		Logger:    logger,
 		closers:   compactClosers(storeCloser, queueCloser),
