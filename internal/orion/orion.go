@@ -5,17 +5,20 @@ import (
 	"time"
 
 	"swarm/internal/domain"
+	"swarm/internal/permissions"
 	"swarm/internal/platform/id"
+	"swarm/internal/tools"
 	"swarm/packages/shared"
 )
 
 type Service struct {
-	store domain.Store
-	queue domain.Queue
+	store  domain.Store
+	queue  domain.Queue
+	policy permissions.Policy
 }
 
 func NewService(store domain.Store, queue domain.Queue) *Service {
-	return &Service{store: store, queue: queue}
+	return &Service{store: store, queue: queue, policy: permissions.DefaultPolicy()}
 }
 
 type GitHubIssueEvent struct {
@@ -106,6 +109,15 @@ func (s *Service) HandleGitHubIssueOpened(ctx context.Context, event GitHubIssue
 }
 
 func (s *Service) newTask(workflow domain.Workflow, agent shared.AgentID, taskType, title, status string, input map[string]any, now time.Time) domain.Task {
+	taskPermissions, err := s.policy.PermissionsFor(agent)
+	if err != nil {
+		panic(err)
+	}
+	allowedTools, err := s.policy.ToolsFor(agent)
+	if err != nil {
+		panic(err)
+	}
+
 	return domain.Task{
 		ID:           id.New("task"),
 		WorkflowID:   workflow.ID,
@@ -116,8 +128,26 @@ func (s *Service) newTask(workflow domain.Workflow, agent shared.AgentID, taskTy
 		Title:        title,
 		Status:       status,
 		Priority:     "normal",
+		Permissions:  permissionsToStrings(taskPermissions),
+		AllowedTools: toolsToStrings(allowedTools),
 		Input:        input,
 		CreatedAt:    now,
 		UpdatedAt:    now,
 	}
+}
+
+func permissionsToStrings(values []permissions.Permission) []string {
+	result := make([]string, 0, len(values))
+	for _, value := range values {
+		result = append(result, string(value))
+	}
+	return result
+}
+
+func toolsToStrings(values []tools.ToolName) []string {
+	result := make([]string, 0, len(values))
+	for _, value := range values {
+		result = append(result, string(value))
+	}
+	return result
 }

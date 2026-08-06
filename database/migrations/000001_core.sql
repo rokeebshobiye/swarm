@@ -42,6 +42,8 @@ CREATE TABLE IF NOT EXISTS tasks (
     title TEXT NOT NULL DEFAULT '',
     status TEXT NOT NULL,
     priority TEXT NOT NULL DEFAULT 'normal',
+    permissions JSONB NOT NULL DEFAULT '[]',
+    allowed_tools JSONB NOT NULL DEFAULT '[]',
     input JSONB NOT NULL,
     output JSONB,
     error JSONB,

@@ -153,3 +153,20 @@ curl 'http://localhost:8080/memory/search?project_id=proj_local&q=modular%20mono
 ```
 
 The current MVP uses deterministic local embeddings and lexical search. The database schema includes a `memories` table; pgvector-backed similarity search can replace the local store behind the same service contract.
+
+## Permissions
+
+Orion stamps each task with the permissions and allowed tools for the assigned agent. Agents do not decide their own access.
+
+Examples:
+
+```text
+Atlas:    github.read, memory.read, memory.write, llm.invoke
+Nova:     github.read, github.create_branch, github.create_commit, github.open_pr
+Luna:     github.read, github.create_branch, github.create_commit
+Sentinel: github.read, github.comment
+Forge:    github.read, deployment.plan
+Hermes:   github.read, github.create_branch, github.create_commit
+```
+
+The Tool Gateway enforces `allowed_tools` at invocation time and records an audit event for both permitted and denied operations.

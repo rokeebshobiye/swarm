@@ -13,6 +13,8 @@ type Task struct {
 	Title        string         `json:"title,omitempty"`
 	Status       string         `json:"status"`
 	Priority     string         `json:"priority"`
+	Permissions  []string       `json:"permissions,omitempty"`
+	AllowedTools []string       `json:"allowed_tools,omitempty"`
 	Input        map[string]any `json:"input"`
 	Output       map[string]any `json:"output,omitempty"`
 	CreatedAt    time.Time      `json:"created_at"`

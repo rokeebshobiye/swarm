@@ -53,10 +53,17 @@ func TestIssueOpenedCreatesMVPTasksAndWorkerCompletesWorkflow(t *testing.T) {
 	for _, task := range result.Tasks {
 		taskByAgent[task.Agent] = task.ID
 	}
+	taskByAgentObject := map[string]domainTask{}
+	for _, task := range result.Tasks {
+		taskByAgentObject[task.Agent] = domainTask{allowedTools: task.AllowedTools, permissions: task.Permissions}
+	}
 
 	if result.Tasks[0].Agent != string(shared.AgentAtlas) || result.Tasks[0].Status != shared.TaskStatusQueued {
 		t.Fatalf("first task = %s/%s, want atlas/queued", result.Tasks[0].Agent, result.Tasks[0].Status)
 	}
+	assertContains(t, taskByAgentObject[string(shared.AgentNova)].allowedTools, "github.open_pr")
+	assertNotContains(t, taskByAgentObject[string(shared.AgentSentinel)].allowedTools, "github.open_pr")
+	assertContains(t, taskByAgentObject[string(shared.AgentAtlas)].permissions, "llm.invoke")
 
 	for i := 0; i < len(result.Tasks); i++ {
 		taskID, err := queue.ConsumeTask(ctx)
@@ -87,5 +94,29 @@ func TestIssueOpenedCreatesMVPTasksAndWorkerCompletesWorkflow(t *testing.T) {
 	}
 	if workflow.Status != shared.WorkflowStatusSucceeded {
 		t.Fatalf("workflow status = %q, want succeeded", workflow.Status)
+	}
+}
+
+type domainTask struct {
+	allowedTools []string
+	permissions  []string
+}
+
+func assertContains(t *testing.T, values []string, expected string) {
+	t.Helper()
+	for _, value := range values {
+		if value == expected {
+			return
+		}
+	}
+	t.Fatalf("%q not found in %v", expected, values)
+}
+
+func assertNotContains(t *testing.T, values []string, unexpected string) {
+	t.Helper()
+	for _, value := range values {
+		if value == unexpected {
+			t.Fatalf("%q unexpectedly found in %v", unexpected, values)
+		}
 	}
 }
