@@ -85,6 +85,7 @@ func (s *Service) HandleGitHubIssueOpened(ctx context.Context, event GitHubIssue
 	}
 	if event.Repository != "" {
 		commonInput["repository"] = event.Repository
+		commonInput["workspace_id"] = workflow.ID
 	}
 	if event.Branch != "" {
 		commonInput["branch"] = event.Branch

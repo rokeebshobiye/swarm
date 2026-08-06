@@ -39,9 +39,10 @@ func (m *Manager) Root() string {
 }
 
 type CheckoutRequest struct {
-	WorkflowID string `json:"workflow_id"`
-	Repository string `json:"repository"`
-	Branch     string `json:"branch,omitempty"`
+	WorkflowID    string `json:"workflow_id"`
+	Repository    string `json:"repository"`
+	Branch        string `json:"branch,omitempty"`
+	ReuseExisting bool   `json:"reuse_existing,omitempty"`
 }
 
 type Workspace struct {
@@ -60,6 +61,16 @@ func (m *Manager) Checkout(ctx context.Context, request CheckoutRequest) (*Works
 	}
 
 	target := filepath.Join(m.root, sanitizeName(request.WorkflowID))
+	if request.ReuseExisting {
+		if info, err := os.Stat(target); err == nil && info.IsDir() {
+			return &Workspace{
+				Path:       target,
+				WorkflowID: request.WorkflowID,
+				Repository: request.Repository,
+				Branch:     request.Branch,
+			}, nil
+		}
+	}
 	if err := os.RemoveAll(target); err != nil {
 		return nil, err
 	}

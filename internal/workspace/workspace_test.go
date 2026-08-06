@@ -71,6 +71,44 @@ func TestWorkspaceRejectsEscapingPaths(t *testing.T) {
 	}
 }
 
+func TestWorkspaceCheckoutCanReuseExistingWorkspace(t *testing.T) {
+	ctx := context.Background()
+	source := createGitFixture(t)
+	manager, err := workspace.NewManager(filepath.Join(t.TempDir(), "workspaces"))
+	if err != nil {
+		t.Fatalf("new manager: %v", err)
+	}
+
+	first, err := manager.Checkout(ctx, workspace.CheckoutRequest{
+		WorkflowID: "wf_reuse",
+		Repository: source,
+		Branch:     "agent/wf_reuse/change",
+	})
+	if err != nil {
+		t.Fatalf("first checkout: %v", err)
+	}
+	if err := first.WriteFile("docs/shared.md", []byte("shared state\n")); err != nil {
+		t.Fatalf("write shared file: %v", err)
+	}
+
+	second, err := manager.Checkout(ctx, workspace.CheckoutRequest{
+		WorkflowID:    "wf_reuse",
+		Repository:    source,
+		Branch:        "agent/wf_reuse/change",
+		ReuseExisting: true,
+	})
+	if err != nil {
+		t.Fatalf("second checkout: %v", err)
+	}
+	content, err := second.ReadFile("docs/shared.md")
+	if err != nil {
+		t.Fatalf("read shared file: %v", err)
+	}
+	if string(content) != "shared state\n" {
+		t.Fatalf("content = %q, want shared state", content)
+	}
+}
+
 func createGitFixture(t *testing.T) string {
 	t.Helper()
 	dir := t.TempDir()

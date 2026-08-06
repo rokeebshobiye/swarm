@@ -267,6 +267,8 @@ run bounded commands from workspace root
 
 Agents should use the workspace engine for repository inspection and modification. Direct filesystem writes outside the workflow workspace are not allowed by this abstraction.
 
+When a GitHub issue workflow includes repository context, Orion stamps every task with the same `workspace_id` (`workflow.ID`). Atlas, Nova, Luna, Sentinel, Forge, and Hermes then reuse that checkout instead of cloning separate copies. This lets the workflow build up one branch across agent handoffs while preserving Orion as the only coordinator.
+
 Analyze a repository workspace:
 
 ```sh

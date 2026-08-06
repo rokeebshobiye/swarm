@@ -47,9 +47,10 @@ func (a Agent) executeWithWorkspace(ctx context.Context, task agentsdk.Task, rep
 		baseRef = "HEAD~1"
 	}
 	ws, err := a.WorkspaceManager.Checkout(ctx, workspace.CheckoutRequest{
-		WorkflowID: task.WorkflowID + "-sentinel",
-		Repository: repository,
-		Branch:     branch,
+		WorkflowID:    workspaceID(task),
+		Repository:    repository,
+		Branch:        branch,
+		ReuseExisting: true,
 	})
 	if err != nil {
 		return agentsdk.Result{}, err
@@ -100,6 +101,14 @@ func (a Agent) executeWithWorkspace(ctx context.Context, task agentsdk.Task, rep
 			},
 		},
 	}, nil
+}
+
+func workspaceID(task agentsdk.Task) string {
+	workspaceID, _ := task.Input["workspace_id"].(string)
+	if workspaceID != "" {
+		return workspaceID
+	}
+	return task.WorkflowID
 }
 
 func reviewDiff(diff string) []map[string]any {
