@@ -1,39 +1,44 @@
 # Agent bundles
 
-Each agent has a versioned instruction bundle under `agents/<name>/`.
+Each specialist agent has a versioned instruction bundle under agents/<name/>.
+Bundles are embedded into service binaries and loaded into a catalog at startup.
+Malformed manifests or missing referenced files fail startup early.
 
-```text
+~~~
 agents/<name>/
-├── bundle.go          # embeds the bundle into the service binary
-├── manifest.yaml      # capabilities, skills, permissions, memory, contracts
-├── system.md          # concise identity and behavioural instructions
-├── skills/             # task-specific procedures loaded on demand
-├── schemas/            # task input and output JSON Schemas
-└── evaluations/        # quality criteria and evaluation scenarios
-```
+├── bundle.go          # embeds the bundle
+├── manifest.yaml      # identity, capabilities, permissions, schemas, evaluation
+├── system.md          # role and behavioral boundaries
+├── skills/            # task-specific procedures
+├── schemas/           # task input and output JSON Schemas
+└── evaluations/        # quality criteria and scenarios
+~~~
 
-Platform-wide rules live in `agents/shared/` and are included in every compiled
-prompt. The runtime loader is in `packages/agent-sdk/bundle`; the application
-catalog is assembled by `internal/agents.NewBundleCatalog`.
+Platform-wide rules live in agents/shared/. The loader is in
+packages/agent-sdk/bundle; the application catalog is assembled by
+internal/agents.NewBundleCatalog.
 
-Repository-specific conventions are discovered during task intake and implementation;
-upstream skill decisions are recorded in [`skill-adoption.md`](skill-adoption.md).
+## Agent catalog
 
-## Adding a skill
+| Agent | Capabilities | Responsibility |
+|---|---|---|
+| Orion | intake, assignment, control, recovery | Own workflow state and dependencies |
+| Atlas | architecture, planning | Produce evidence-based plans |
+| Nova | backend implementation | Implement APIs, persistence, integrations |
+| Luna | frontend implementation, UI review | Implement and assess interfaces |
+| Sentinel | code, security, architecture review | Return evidence-based review decisions |
+| Forge | deployment, infrastructure, CI review | Assess operational readiness |
+| Hermes | documentation, changelog, ADR update | Keep project documentation accurate |
 
-1. Create `agents/<agent>/skills/<skill-name>/SKILL.md`.
-2. Add the skill and its supported `task_types` to `manifest.yaml`.
-3. Declare any required tool or memory access in the manifest.
-4. Add or update the output schema and evaluation criteria.
-5. Run `go test ./...`.
+## Add or change a skill
 
-Skills are prompt procedures, not authority. Tool and memory permissions remain
-runtime controls and must be enforced by Go code. The loader selects skills by task
-type, validates referenced files at startup, and records content hashes for prompt
-provenance.
+1. Create agents/<agent>/skills/<skill-name>/SKILL.md.
+2. Register it and its task_types in manifest.yaml.
+3. Declare required tool and memory access.
+4. Update schemas and evaluation criteria when the contract changes.
+5. Run go test ./....
 
-The current deterministic MVP agents do not call the LLM router yet. The bundle
-catalog is loaded during application startup so malformed bundles fail fast. The
-future provider-backed execution path should use `Catalog.Compose` before invoking
-an LLM and persist the returned agent version, skill names, and prompt hash with the
-agent run.
+Skills are procedures, not authority. Runtime Go code remains authoritative for
+permissions, tool access, memory access, task state, and persistence. The current
+deterministic agents do not invoke the LLM router; a future provider-backed path
+should compose the bundle and persist agent/version/skill provenance.

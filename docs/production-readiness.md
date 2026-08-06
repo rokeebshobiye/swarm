@@ -1,49 +1,61 @@
-# Production Readiness
+# Production readiness
 
-This document records the current readiness state for Swarm.
+This document records what the current implementation provides and what is still
+required before autonomous production changes are appropriate.
 
-## Completed platform capabilities
+## Implemented capabilities
 
 - Go modular monolith with API, worker, scheduler, and Orion orchestration.
-- Independent agent modules for Atlas, Nova, Luna, Sentinel, Forge, and Hermes.
-- Structured task lifecycle with dependencies, retries, dead-letter behavior, events, runs, and artifacts.
-- Durable Postgres store and Redis queue adapters.
-- Scoped memory service with in-memory and Postgres/pgvector stores.
-- LLM abstraction with fake, OpenAI, Anthropic, and Gemini providers.
-- Tool Gateway with permission checks and audit events.
+- Independent Atlas, Nova, Luna, Sentinel, Forge, and Hermes modules.
+- Task dependencies, retries, dead-letter behavior, events, runs, and artifacts.
+- In-memory and durable PostgreSQL/Redis adapters.
+- In-memory and PostgreSQL/pgvector scoped memory.
+- Fake, OpenAI, Anthropic, and Gemini LLM adapters behind one router.
 - Fake and GitHub App-backed GitHub clients.
-- Repository workspace engine with path containment, shared workflow workspace reuse, and per-workflow locking.
-- Docker, Kubernetes, Terraform, and GitHub Actions deployment scaffolds.
-- Bearer-token API RBAC, webhook signature verification, API request limits, security headers, Kubernetes pod hardening, and CI secret scanning.
+- Tool Gateway permission checks and audit events.
+- Workflow-scoped workspaces with path containment and locking.
+- Embedded migration runner with version/checksum tracking and advisory locking.
+- Compose, Kubernetes, Terraform, and GitHub Actions deployment paths.
+- Bearer-token RBAC, webhook signature verification, request limits, security
+  headers, hardened Kubernetes defaults, and CI secret scanning.
 
-## Required validation before release
+## Required release validation
 
-```sh
+~~~
 go test ./...
-kubectl kustomize infrastructure/kubernetes/base
+kubectl kustomize infrastructure/kubernetes/base >/tmp/swarm-k8s.yaml
 terraform -chdir=infrastructure/terraform/local-kubernetes fmt -check -recursive
 terraform -chdir=infrastructure/terraform/local-kubernetes init -backend=false
 terraform -chdir=infrastructure/terraform/local-kubernetes validate -no-color
-```
+~~~
 
-Terraform validation requires Terraform to be installed locally or in CI.
+Also validate image tags, secret management, backups/restores, queue capacity,
+and rollback procedures in the target environment.
 
 ## Known production gaps
 
-- Management API authentication is token-based; OIDC/SAML, user identity, token rotation workflows, and per-project authorization are still needed for larger organizations.
-- Database migrations are embedded from `database/migrations/` into a dedicated runner. It records versions and checksums, serializes concurrent execution with a PostgreSQL advisory lock, and runs as a deployment Job before application rollout.
-- Kubernetes manifests use in-cluster Postgres and Redis defaults; managed cloud services are recommended for serious production usage.
-- Workspace storage is ephemeral per pod; distributed repository work requires a persistent workspace strategy or remote-first Git operations.
-- Agent behavior is still deterministic MVP logic; prompt contracts, structured LLM outputs, and evaluation suites are needed before autonomous production changes.
-- CI/CD deployment requires repository secrets and image promotion policy to be configured by the operator.
-- Observability is event/audit-log based; metrics, traces, dashboards, and alerting are still needed.
-- Rate limiting and abuse protection are not yet implemented at the API edge.
+- Authentication is token-based; OIDC/SAML, identity, token rotation, and
+  per-project authorization are still needed for larger deployments.
+- Issue intake is an MVP normalized endpoint, not a complete GitHub webhook
+  subscription with replay protection and event normalization.
+- Kubernetes uses in-cluster Postgres and Redis defaults; managed services are
+  recommended for serious production use.
+- Workspace storage is ephemeral per pod; distributed work needs persistent
+  storage or remote-first Git operations.
+- Agent execution is deterministic MVP logic. Provider-backed execution needs
+  structured outputs, evaluations, cost controls, provenance, and approval gates.
+- Observability is event/audit based; metrics, traces, dashboards, and alerts are
+  still needed.
+- API-edge rate limiting, abuse protection, and broader tenant isolation are absent.
+- Release deployment depends on operator-managed secrets, image policy, ingress/TLS,
+  backups, and cluster policy.
 
 ## Production defaults
 
-- Set `GITHUB_WEBHOOK_SECRET` for all GitHub webhook receivers.
-- Set at least one of `API_ADMIN_TOKENS`, `API_OPERATOR_TOKENS`, or `API_VIEWER_TOKENS` before exposing management endpoints.
-- Use `RUN_EMBEDDED_WORKER=false` when API and worker are deployed separately.
-- Use real secret management instead of committing filled `.env`, Kubernetes Secret examples, or Terraform variable files.
-- Keep `LLM_PROVIDER=fake` and `GITHUB_CLIENT=fake` for local development.
-- Use real providers only after credentials, cost controls, and output validation are configured.
+- Set GITHUB_WEBHOOK_SECRET for every real webhook receiver.
+- Set API admin/operator/viewer tokens before exposing management endpoints.
+- Set RUN_EMBEDDED_WORKER=false when API and worker are separate workloads.
+- Use a secret manager for provider keys, GitHub keys, database credentials, Redis
+  credentials, and API tokens.
+- Keep LLM_PROVIDER=fake and GITHUB_CLIENT=fake in local development.
+- Enable real providers only after cost, output-validation, and audit policies exist.

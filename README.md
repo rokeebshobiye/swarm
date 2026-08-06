@@ -2,9 +2,23 @@
 
 A Go monorepo for orchestrating and operating specialized AI agents.
 
+Swarm currently provides a deterministic MVP workflow: a webhook-shaped issue
+event becomes a dependency-aware workflow, agents run through a queue, and tasks,
+events, runs, artifacts, memory, and tool calls are persisted or audited.
+
+## Documentation
+
+- [Setup and local development](docs/setup.md)
+- [API reference](docs/api.md)
+- [Architecture overview](docs/architecture/overview.md)
+- [Issue-to-PR workflow](docs/workflows/issue-to-pr.md)
+- [Deployment guide](docs/workflows/deployment.md)
+- [Agent guides](docs/agents/)
+- [Production readiness](docs/production-readiness.md)
+
 ## Services
 
-- `api`: Management API for agents, tasks, projects, and users
+- `api`: Management API for workflows, tasks, memory, workspaces, and audit data
 - `worker`: Background job processing and queue consumption
 - `dashboard`: Lightweight Alpine.js operations UI
 - `internal/orion`: Embedded orchestration, workflows, scheduling, and dispatch
@@ -44,7 +58,9 @@ Run the API with in-memory storage and queueing:
 ```sh
 STORE_DRIVER=memory \
 QUEUE_DRIVER=memory \
+MEMORY_DRIVER=memory \
 LLM_PROVIDER=fake \
+GITHUB_CLIENT=fake \
 PORT=:8080 go run ./apps/api/cmd
 ```
 
@@ -72,10 +88,14 @@ The dashboard app lives in `apps/dashboard` and is served by the Go API. It uses
 
 ## Durable local backend
 
-Docker Compose runs Postgres with pgvector and Redis:
+Docker Compose runs Postgres with pgvector, Redis, the migration runner, and the
+API. The API runs its embedded worker in this mode:
 
 ```sh
-docker compose up -d postgres redis
+cp .env.example .env
+docker compose up -d --build
+docker compose ps
+curl http://localhost:8080/healthz
 ```
 
 Compose reads local values from `.env`. Keep secrets in `.env`; commit only `.env.example`.
@@ -87,16 +107,25 @@ Postgres: localhost:15432
 Redis:    localhost:16379
 ```
 
-Run the API against durable backends:
+For a host-launched API with containerized dependencies, run migrations explicitly
+and use the published host ports:
 
 ```sh
+docker compose up -d postgres redis
+docker compose run --rm migrate
+
 STORE_DRIVER=postgres \
 QUEUE_DRIVER=redis \
+MEMORY_DRIVER=postgres \
 DATABASE_URL='postgres://agent_platform:agent_platform@localhost:15432/agent_platform?sslmode=disable' \
 REDIS_URL='redis://localhost:16379/0' \
 PORT=:8080 \
 go run ./apps/api/cmd
 ```
+
+The service URLs in `.env.example` use Docker Compose names (`postgres` and
+`redis`) and are intended for containers. A process running on the host must use
+`localhost` and the published ports.
 
 ## Kubernetes deployment
 
@@ -178,7 +207,7 @@ GitHub Actions workflows live in:
 ```text
 gofmt check
 go test ./...
-Docker builds for API, worker, and Orion
+Docker builds for API and worker; Orion is embedded in those binaries
 Kubernetes manifest render with kubectl kustomize
 Terraform fmt/init/validate for the local Kubernetes stack
 ```
@@ -222,7 +251,8 @@ admin: operator permissions plus audit log access
 
 If no API tokens are configured, protected management endpoints remain open for local development only. Set tokens before exposing the API outside a trusted local network.
 
-See `docs/production-readiness.md` for the current release-readiness checklist and known production gaps.
+See [docs/production-readiness.md](docs/production-readiness.md) for the current
+release-readiness checklist and known production gaps.
 
 ## LLM routing
 
