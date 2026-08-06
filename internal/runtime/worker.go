@@ -47,6 +47,7 @@ func (w *Worker) ExecuteTask(ctx context.Context, taskID string) error {
 
 	now := time.Now().UTC()
 	task.Status = shared.TaskStatusRunning
+	task.AttemptCount++
 	task.UpdatedAt = now
 	if _, err := w.store.UpdateTask(ctx, task); err != nil {
 		return err
@@ -64,30 +65,17 @@ func (w *Worker) ExecuteTask(ctx context.Context, taskID string) error {
 
 	agent, err := w.agents.Get(task.Agent)
 	if err != nil {
-		task.Status = shared.TaskStatusFailed
-		task.UpdatedAt = time.Now().UTC()
-		_, _ = w.store.UpdateTask(ctx, task)
-		_, _ = w.store.CreateEvent(ctx, domain.NewEvent(domain.EventTaskFailed, "worker", workflow, task.ID, map[string]any{
-			"agent": task.Agent,
-			"error": err.Error(),
-		}))
-		return err
+		return w.handleTaskFailure(ctx, workflow, task, err)
 	}
 
 	result, err := agent.Execute(ctx, task)
 	if err != nil {
-		task.Status = shared.TaskStatusFailed
-		task.UpdatedAt = time.Now().UTC()
-		task.Output = map[string]any{"error": err.Error()}
-		_, _ = w.store.UpdateTask(ctx, task)
-		_, _ = w.store.CreateEvent(ctx, domain.NewEvent(domain.EventTaskFailed, "worker", workflow, task.ID, map[string]any{
-			"agent": task.Agent,
-			"error": err.Error(),
-		}))
-		return err
+		return w.handleTaskFailure(ctx, workflow, task, err)
 	}
 
 	task.Status = shared.TaskStatusSucceeded
+	task.Error = nil
+	task.RetryAfter = nil
 	task.Output = map[string]any{
 		"summary":   result.Summary,
 		"outputs":   result.Outputs,
@@ -141,6 +129,100 @@ func (w *Worker) ExecuteTask(ctx context.Context, taskID string) error {
 
 	w.logger.Info("task completed", "task_id", task.ID, "agent", task.Agent, "worker_id", w.workerID)
 	return nil
+}
+
+func (w *Worker) handleTaskFailure(ctx context.Context, workflow domain.Workflow, task domain.Task, failure error) error {
+	now := time.Now().UTC()
+	task.Error = map[string]any{
+		"message": failure.Error(),
+	}
+	task.UpdatedAt = now
+
+	if task.MaxAttempts <= 0 {
+		task.MaxAttempts = 1
+	}
+
+	if task.AttemptCount < task.MaxAttempts {
+		retryAfter := now.Add(backoffForAttempt(task.AttemptCount))
+		task.Status = shared.TaskStatusRetryScheduled
+		task.RetryAfter = &retryAfter
+		if _, err := w.store.UpdateTask(ctx, task); err != nil {
+			return err
+		}
+		if _, err := w.store.CreateEvent(ctx, domain.NewEvent(domain.EventTaskRetryScheduled, "worker", workflow, task.ID, map[string]any{
+			"agent":         task.Agent,
+			"error":         failure.Error(),
+			"attempt_count": task.AttemptCount,
+			"max_attempts":  task.MaxAttempts,
+			"retry_after":   retryAfter,
+		})); err != nil {
+			return err
+		}
+
+		task.Status = shared.TaskStatusQueued
+		task.UpdatedAt = time.Now().UTC()
+		if _, err := w.store.UpdateTask(ctx, task); err != nil {
+			return err
+		}
+		if err := w.queue.PublishTask(ctx, task.ID); err != nil {
+			return err
+		}
+		if _, err := w.store.CreateEvent(ctx, domain.NewEvent(domain.EventTaskQueued, "worker", workflow, task.ID, map[string]any{
+			"agent": task.Agent,
+			"retry": true,
+		})); err != nil {
+			return err
+		}
+		return failure
+	}
+
+	task.Status = shared.TaskStatusDeadLettered
+	if _, err := w.store.UpdateTask(ctx, task); err != nil {
+		return err
+	}
+	if _, err := w.store.CreateEvent(ctx, domain.NewEvent(domain.EventTaskFailed, "worker", workflow, task.ID, map[string]any{
+		"agent":         task.Agent,
+		"error":         failure.Error(),
+		"attempt_count": task.AttemptCount,
+		"max_attempts":  task.MaxAttempts,
+	})); err != nil {
+		return err
+	}
+	if _, err := w.store.CreateEvent(ctx, domain.NewEvent(domain.EventTaskDeadLettered, "worker", workflow, task.ID, map[string]any{
+		"agent": task.Agent,
+		"error": failure.Error(),
+	})); err != nil {
+		return err
+	}
+
+	workflow.Status = shared.WorkflowStatusFailed
+	workflow.CurrentState = "failed"
+	workflow.UpdatedAt = time.Now().UTC()
+	if _, err := w.store.UpdateWorkflow(ctx, workflow); err != nil {
+		return err
+	}
+	if _, err := w.store.CreateEvent(ctx, domain.NewEvent(domain.EventWorkflowFailed, "worker", workflow, "", map[string]any{
+		"failed_task_id": task.ID,
+		"agent":          task.Agent,
+		"error":          failure.Error(),
+	})); err != nil {
+		return err
+	}
+	return failure
+}
+
+func backoffForAttempt(attempt int) time.Duration {
+	if attempt <= 0 {
+		return 30 * time.Second
+	}
+	delay := 30 * time.Second
+	for i := 1; i < attempt; i++ {
+		delay *= 2
+		if delay > 10*time.Minute {
+			return 10 * time.Minute
+		}
+	}
+	return delay
 }
 
 func (w *Worker) queueReadyTasks(ctx context.Context, workflowID string) error {

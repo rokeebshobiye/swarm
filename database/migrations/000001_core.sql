@@ -49,6 +49,7 @@ CREATE TABLE IF NOT EXISTS tasks (
     error JSONB,
     attempt_count INT NOT NULL DEFAULT 0,
     max_attempts INT NOT NULL DEFAULT 3,
+    retry_after TIMESTAMPTZ,
     leased_by TEXT,
     leased_until TIMESTAMPTZ,
     started_at TIMESTAMPTZ,

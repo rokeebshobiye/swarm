@@ -198,4 +198,24 @@ task.queued
 task.started
 task.succeeded
 task.failed
+task.retry_scheduled
+task.dead_lettered
 ```
+
+## Retry and failure handling
+
+Workers increment `attempt_count` every time a task starts. Failed tasks are retried until `max_attempts` is reached.
+
+Current retry behavior:
+
+```text
+task running
+→ agent/tool failure
+→ task.retry_scheduled event
+→ task requeued
+→ retries exhausted
+→ task.dead_lettered
+→ workflow.failed
+```
+
+The MVP records `retry_after` using exponential backoff. The task is requeued immediately for local determinism; delayed retry dispatch can be added behind the queue interface.

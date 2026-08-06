@@ -152,6 +152,7 @@ func (s *Service) newTask(workflow domain.Workflow, agent shared.AgentID, taskTy
 		Permissions:  permissionsToStrings(taskPermissions),
 		AllowedTools: toolsToStrings(allowedTools),
 		Input:        input,
+		MaxAttempts:  3,
 		CreatedAt:    now,
 		UpdatedAt:    now,
 	}

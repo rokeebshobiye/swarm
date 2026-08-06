@@ -106,15 +106,15 @@ func (s *PostgresStore) CreateTask(ctx context.Context, task domain.Task) (domai
 		return domain.Task{}, err
 	}
 	_, err = s.pool.Exec(ctx, `
-		INSERT INTO tasks (id, workflow_id, project_id, repository_id, assigned_agent, task_type, title, status, priority, permissions, allowed_tools, input, output, created_at, updated_at)
-		VALUES ($1, $2, $3, nullif($4, ''), $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)
-	`, task.ID, task.WorkflowID, task.ProjectID, task.RepositoryID, task.Agent, task.Type, task.Title, task.Status, task.Priority, permissions, allowedTools, input, jsonOrNil(task.Output), task.CreatedAt, task.UpdatedAt)
+		INSERT INTO tasks (id, workflow_id, project_id, repository_id, assigned_agent, task_type, title, status, priority, permissions, allowed_tools, input, output, error, attempt_count, max_attempts, retry_after, created_at, updated_at)
+		VALUES ($1, $2, $3, nullif($4, ''), $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19)
+	`, task.ID, task.WorkflowID, task.ProjectID, task.RepositoryID, task.Agent, task.Type, task.Title, task.Status, task.Priority, permissions, allowedTools, input, jsonOrNil(task.Output), jsonOrNil(task.Error), task.AttemptCount, task.MaxAttempts, task.RetryAfter, task.CreatedAt, task.UpdatedAt)
 	return task, err
 }
 
 func (s *PostgresStore) GetTask(ctx context.Context, id string) (domain.Task, error) {
 	row := s.pool.QueryRow(ctx, `
-		SELECT id, workflow_id, project_id, repository_id, assigned_agent, task_type, title, status, priority, permissions, allowed_tools, input, output, created_at, updated_at
+		SELECT id, workflow_id, project_id, repository_id, assigned_agent, task_type, title, status, priority, permissions, allowed_tools, input, output, error, attempt_count, max_attempts, retry_after, created_at, updated_at
 		FROM tasks
 		WHERE id = $1
 	`, id)
@@ -123,7 +123,7 @@ func (s *PostgresStore) GetTask(ctx context.Context, id string) (domain.Task, er
 
 func (s *PostgresStore) ListTasksByWorkflow(ctx context.Context, workflowID string) ([]domain.Task, error) {
 	rows, err := s.pool.Query(ctx, `
-		SELECT id, workflow_id, project_id, repository_id, assigned_agent, task_type, title, status, priority, permissions, allowed_tools, input, output, created_at, updated_at
+		SELECT id, workflow_id, project_id, repository_id, assigned_agent, task_type, title, status, priority, permissions, allowed_tools, input, output, error, attempt_count, max_attempts, retry_after, created_at, updated_at
 		FROM tasks
 		WHERE workflow_id = $1
 		ORDER BY created_at ASC
@@ -171,9 +171,13 @@ func (s *PostgresStore) UpdateTask(ctx context.Context, task domain.Task) (domai
 		    allowed_tools = $11,
 		    input = $12,
 		    output = $13,
-		    updated_at = $14
+		    error = $14,
+		    attempt_count = $15,
+		    max_attempts = $16,
+		    retry_after = $17,
+		    updated_at = $18
 		WHERE id = $1
-	`, task.ID, task.WorkflowID, task.ProjectID, task.RepositoryID, task.Agent, task.Type, task.Title, task.Status, task.Priority, permissions, allowedTools, input, jsonOrNil(task.Output), task.UpdatedAt)
+	`, task.ID, task.WorkflowID, task.ProjectID, task.RepositoryID, task.Agent, task.Type, task.Title, task.Status, task.Priority, permissions, allowedTools, input, jsonOrNil(task.Output), jsonOrNil(task.Error), task.AttemptCount, task.MaxAttempts, task.RetryAfter, task.UpdatedAt)
 	if err != nil {
 		return domain.Task{}, err
 	}
@@ -194,7 +198,8 @@ func scanTask(row taskScanner) (domain.Task, error) {
 	var allowedTools []byte
 	var input []byte
 	var output []byte
-	err := row.Scan(&task.ID, &task.WorkflowID, &task.ProjectID, &repositoryID, &task.Agent, &task.Type, &task.Title, &task.Status, &task.Priority, &permissions, &allowedTools, &input, &output, &task.CreatedAt, &task.UpdatedAt)
+	var taskErr []byte
+	err := row.Scan(&task.ID, &task.WorkflowID, &task.ProjectID, &repositoryID, &task.Agent, &task.Type, &task.Title, &task.Status, &task.Priority, &permissions, &allowedTools, &input, &output, &taskErr, &task.AttemptCount, &task.MaxAttempts, &task.RetryAfter, &task.CreatedAt, &task.UpdatedAt)
 	if err != nil {
 		if err == pgx.ErrNoRows {
 			return domain.Task{}, ErrNotFound
@@ -215,6 +220,11 @@ func scanTask(row taskScanner) (domain.Task, error) {
 	}
 	if len(output) > 0 {
 		if err := json.Unmarshal(output, &task.Output); err != nil {
+			return domain.Task{}, err
+		}
+	}
+	if len(taskErr) > 0 {
+		if err := json.Unmarshal(taskErr, &task.Error); err != nil {
 			return domain.Task{}, err
 		}
 	}

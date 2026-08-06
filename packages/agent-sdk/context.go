@@ -17,6 +17,10 @@ type Task struct {
 	AllowedTools []string       `json:"allowed_tools,omitempty"`
 	Input        map[string]any `json:"input"`
 	Output       map[string]any `json:"output,omitempty"`
+	Error        map[string]any `json:"error,omitempty"`
+	AttemptCount int            `json:"attempt_count"`
+	MaxAttempts  int            `json:"max_attempts"`
+	RetryAfter   *time.Time     `json:"retry_after,omitempty"`
 	CreatedAt    time.Time      `json:"created_at"`
 	UpdatedAt    time.Time      `json:"updated_at"`
 }
